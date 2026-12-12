@@ -37,7 +37,7 @@ bool Process::ColorNeedsFlush() { return false; }
 const char *Process::OutputColor(char Color, bool Bold, bool Background) {
   static char Code[16];
   unsigned Number = (Background ? 40 : 30) + (Color & 7) + (Color & 8 ? 60 : 0);
-  snprintf(Code, sizeof(Code), "\033[%s%um", Bold ? "1;" : "", Number);
+  snprintf(Code, sizeof(Code), "\033[0;%s%um", Bold ? "1;" : "", Number);
   return Code;
 }
 const char *Process::OutputBold(bool) { return "\033[1m"; }
@@ -49,10 +49,6 @@ void path::system_temp_directory(bool, SmallVectorImpl<char> &Path) {
   // clang-format's replacement files are always created next to the input.
   Path.clear();
   Path.push_back('.');
-}
-void fs::expand_tilde(const Twine &Path, SmallVectorImpl<char> &Output) {
-  Output.clear();
-  Path.toVector(Output);
 }
 } // namespace sys
 } // namespace llvm

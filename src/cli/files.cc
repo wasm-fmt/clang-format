@@ -16,20 +16,25 @@ std::error_code error(int Result) {
   return {-Result, std::generic_category()};
 }
 
-// Normalize the host path before LLVM walks parent directories. The host
-// represents each Windows volume as one root in LLVM's POSIX path syntax.
-std::error_code absolute(const Twine &Name, SmallVectorImpl<char> &Result) {
+// The input and output can alias. Copy the input before resizing the output.
+std::error_code transformPath(const Twine &Name, SmallVectorImpl<char> &Result,
+                              decltype(&host_absolute) Transform) {
   std::string Path = Name.str();
   Result.resize(256);
-  int Size = host_absolute(Path.c_str(), Result.data(), Result.size());
+  int Size = Transform(Path.c_str(), Result.data(), Result.size());
   if (Size > static_cast<int>(Result.size())) {
     Result.resize(Size);
-    Size = host_absolute(Path.c_str(), Result.data(), Result.size());
+    Size = Transform(Path.c_str(), Result.data(), Result.size());
   }
   if (Size < 0)
     return error(Size);
   Result.resize(Size);
   return {};
+}
+
+// Represent each Windows volume as one root before LLVM walks parents.
+std::error_code absolute(const Twine &Name, SmallVectorImpl<char> &Result) {
+  return transformPath(Name, Result, host_absolute);
 }
 
 // Config and response files are read lazily, when requested by LLVM.
@@ -60,7 +65,14 @@ public:
     if (auto EC = absolute(Path, Key))
       return EC;
     if (!InMemoryFileSystem::status(Key)) {
-      auto Contents = MemoryBuffer::getFile(Key);
+      // Use the absolute key for access. LLVM reports the buffer identifier
+      // verbatim, so preserve the caller's spelling in YAML diagnostics.
+      sys::fs::file_t FD;
+      if (auto EC = sys::fs::openFileForRead(Key, FD))
+        return EC;
+      auto Contents = MemoryBuffer::getOpenFile(
+          FD, cli::displayPaths(Path.str()), /*FileSize=*/-1);
+      sys::fs::closeFile(FD);
       if (!Contents)
         return Contents.getError();
       if (!addFile(Key, 0, std::move(*Contents)))
@@ -70,6 +82,15 @@ public:
   }
 };
 } // namespace
+
+std::string cli::displayPaths(std::string Text) {
+  if (Text.find("//") == std::string::npos || !host_is_windows())
+    return Text;
+  SmallString<256> Result;
+  if (transformPath(Text, Result, host_display_paths))
+    return Text;
+  return Result.str().str();
+}
 
 namespace llvm::vfs {
 IntrusiveRefCntPtr<FileSystem> getRealFileSystem() {
@@ -87,6 +108,13 @@ std::error_code current_path(SmallVectorImpl<char> &Result) {
 
 std::error_code make_absolute(SmallVectorImpl<char> &Path) {
   return absolute(StringRef(Path.data(), Path.size()), Path);
+}
+
+void expand_tilde(const Twine &Path, SmallVectorImpl<char> &Output) {
+  if (transformPath(Path, Output, host_expand_tilde)) {
+    Output.clear();
+    Path.toVector(Output);
+  }
 }
 
 static std::error_code fileStatus(const char *Path, int FD, file_status &Out) {

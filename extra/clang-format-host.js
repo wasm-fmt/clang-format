@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { randomBytes } from "node:crypto";
-import { isatty } from "node:tty";
+import tty from "node:tty";
 import { hostPaths } from "./clang-format-path.js";
 
 // The SDK uses WASI errno values even on hosts with different native codes.
@@ -35,11 +35,22 @@ function string(ptr) {
 	return data.toString("utf8", ptr, data.indexOf(0, ptr));
 }
 
-export function absolutePath(ptr, out, capacity) {
-	const path = paths.absolute(string(ptr));
+function writePath(path, out, capacity) {
 	const size = Buffer.byteLength(path);
 	if (size <= capacity) Buffer.from(memory.buffer, out, size).write(path);
 	return size;
+}
+
+export function absolutePath(ptr, out, capacity) {
+	return writePath(paths.absolute(string(ptr)), out, capacity);
+}
+
+export function expandTilde(ptr, out, capacity) {
+	return syscall(() => writePath(paths.expandTilde(string(ptr)), out, capacity));
+}
+
+export function displayPaths(ptr, out, capacity) {
+	return writePath(paths.display(string(ptr)), out, capacity);
 }
 
 export function statFile(ptr, fd, out) {
@@ -125,9 +136,13 @@ export function isWindows() {
 }
 
 export function isTerminal(fd) {
-	if (!isatty(fd)) return 0;
-	const stream = fd === 2 ? process.stderr : process.stdout;
-	return stream.hasColors() ? 2 : 1;
+	if (!tty.isatty(fd)) return 0;
+	if (paths.windows) return 2;
+	// Match LLVM's Unix/Process.inc. Node's hasColors() also consults
+	// NO_COLOR and FORCE_COLOR, which clang-format does not use.
+	const term = process.env.TERM ?? "";
+	const color = /^(alacritty|ansi|cygwin|ghostty|kitty|linux)$|^(screen|xterm|vt100|rxvt)|color$/.test(term);
+	return color ? 2 : 1;
 }
 
 // The command startup code only needs these three preview1 functions.

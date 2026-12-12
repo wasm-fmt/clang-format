@@ -21,11 +21,20 @@ HOST(removeFile) int host_remove(const char *path);
 HOST(renameFile) int host_rename(const char *from, const char *to);
 HOST(absolutePath)
 int host_absolute(const char *path, char *out, size_t capacity);
+HOST(expandTilde)
+int host_expand_tilde(const char *path, char *out, size_t capacity);
+HOST(displayPaths)
+int host_display_paths(const char *text, char *out, size_t capacity);
 HOST(random) unsigned host_random(void);
 HOST(isTerminal) int host_is_terminal(int fd);
 HOST(isWindows) int host_is_windows(void);
 
 #ifdef __cplusplus
+}
+
+#include <string>
+namespace cli {
+std::string displayPaths(std::string Text);
 }
 #endif
 #undef HOST

@@ -24,11 +24,6 @@ std::error_code fs::make_absolute(SmallVectorImpl<char> &Path) {
 
 bool path::home_directory(SmallVectorImpl<char> &) { return false; }
 
-void fs::expand_tilde(const Twine &Path, SmallVectorImpl<char> &Output) {
-  Output.clear();
-  Path.toVector(Output);
-}
-
 std::error_code fs::readlink(const Twine &, SmallVectorImpl<char> &) {
   return std::make_error_code(std::errc::operation_not_supported);
 }

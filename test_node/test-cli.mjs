@@ -7,8 +7,8 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const cli = fileURLToPath(new URL("../pkg/clang-format-cli.cjs", import.meta.url));
-function invoke(args, input = "", cwd) {
-	const result = spawnSync(process.execPath, [cli, ...args], { cwd, input, encoding: "utf8" });
+function invoke(args, input = "", cwd, env) {
+	const result = spawnSync(process.execPath, [cli, ...args], { cwd, env, input, encoding: "utf8" });
 	assert.ifError(result.error);
 	assert.equal(result.signal, null);
 	return result;
@@ -72,6 +72,45 @@ test("CLI respects configuration inheritance, ignores and in-place edits", t => 
 	const dump = invoke(["--dump-config", "--assume-filename=src/main.cc"], "", dir);
 	assert.match(dump.stdout, /^IndentWidth:\s+6$/m);
 	assert.equal(invoke(["--style=file:.clang-format"], code, dir).stdout, "int main()\n{\n    return 0;\n}");
+});
+
+test("YAML diagnostics retain the requested configuration path", t => {
+	const dir = mkdtempSync(path.join(tmpdir(), "clang-format-"));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	const file = path.join(dir, "bad.yaml");
+	writeFileSync(file, "BasedOnStyle: LLVM\nBadKey: true\n");
+	for (const name of ["bad.yaml", "./bad.yaml", file]) {
+		const style = "--style=file:" + name;
+		const diagnostic = kind => name + ":2:1: " + kind + ": unknown key 'BadKey'\nBadKey: true\n^~~~~~\n";
+		const error = invoke([style], "int   x;", dir);
+		assert.equal(error.status, 1);
+		assert.equal(error.stderr, diagnostic("error") + "Error reading " + name + ": Invalid argument\n");
+		const warning = invoke([style, "--Wno-error=unknown"], "int   x;", dir);
+		assert.equal(warning.status, 0, warning.stderr);
+		assert.equal(warning.stderr, diagnostic("warning"));
+		assert.equal(warning.stdout, "int x;");
+	}
+});
+
+test("only inheritance directories expand the home shorthand", t => {
+	const dir = mkdtempSync(path.join(tmpdir(), "clang-format-"));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	const home = path.join(dir, "用户 home");
+	const env = { ...process.env, HOME: home, USERPROFILE: home };
+	mkdirSync(path.join(home, "style"), { recursive: true });
+	mkdirSync(path.join(dir, "~"));
+	writeFileSync(path.join(home, ".clang-format"), "BasedOnStyle: Microsoft\n");
+	writeFileSync(path.join(home, "style", ".clang-format"), "BasedOnStyle: Microsoft\nIndentWidth: 6\n");
+	writeFileSync(path.join(dir, "~", "local.yaml"), "BasedOnStyle: LLVM\n");
+	const code = "int f(){return 1;}";
+	for (const [base, width] of [["~/style", 6], ["~", 4]]) {
+		writeFileSync(path.join(dir, ".clang-format"), "BasedOnStyle: InheritParentConfig=" + base + "\n");
+		const result = invoke(["--assume-filename=src.cc"], code, dir, env);
+		assert.equal(result.status, 0, result.stderr);
+		assert.equal(result.stdout, "int f()\n{\n" + " ".repeat(width) + "return 1;\n}");
+	}
+	const local = invoke(["--style=file:~/local.yaml"], code, dir, env);
+	assert.equal(local.stdout, "int f() { return 1; }", local.stderr);
 });
 
 test("CLI leaves non-UTF-8 bytes intact when editing a file", t => {

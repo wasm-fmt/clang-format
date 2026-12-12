@@ -38,6 +38,10 @@ On Windows, use a file list or individual paths if your shell does not expand wi
 The CLI resolves drive letters and UNC shares through Node.js. It reads source files as
 bytes so CRLF line endings and byte offsets reach Clang intact.
 
+In a `.clang-format` file, `BasedOnStyle: InheritParentConfig=~/style` looks for a
+parent configuration in the `style` directory under your home directory. The CLI
+expands `~` in inherited directories only. Use an explicit path for `--style=file:...`.
+
 The package also includes LLVM's [git-clang-format and clang-format-diff](https://clang.llvm.org/docs/ClangFormat.html) Python scripts.
 
 ### Node.js / Deno / Bun

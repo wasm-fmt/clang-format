@@ -1,5 +1,18 @@
 #include "MatchFilePath.h"
 #include "bridge.h"
+#include "llvm/Support/SaveAndRestore.h"
+
+// getStyle calls expand_tilde directly, outside the VFS. Borrow the CLI's
+// implementation through the shared function table only during that call.
+static decltype(&llvm::sys::fs::expand_tilde) ExpandTilde;
+
+void llvm::sys::fs::expand_tilde(const Twine &Path,
+                                 SmallVectorImpl<char> &Output) {
+  if (ExpandTilde)
+    return ExpandTilde(Path, Output);
+  Output.clear();
+  Path.toVector(Output);
+}
 
 namespace bridge {
 using namespace clang::format;
@@ -16,6 +29,7 @@ bool match(StringRef Pattern, StringRef Path) {
 }
 
 bool resolve(FormatStyle &Out, std::string &Error, const StyleRequest &Input) {
+  llvm::SaveAndRestore Restore(ExpandTilde, Input.ExpandTilde);
   auto Style = getStyle(Input.Style, Input.Filename, Input.Fallback, Input.Code,
                         Input.Files, Input.AllowUnknown, Input.Report);
   // LLVM error types have module-local identity. Consume the error here.

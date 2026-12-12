@@ -1,6 +1,7 @@
 #pragma once
 
 #include "clang/Format/Format.h"
+#include "llvm/Support/FileSystem.h"
 #include "llvm/Support/SourceMgr.h"
 #include "llvm/Support/VirtualFileSystem.h"
 
@@ -30,6 +31,7 @@ struct StyleRequest {
   llvm::vfs::FileSystem *Files;
   bool AllowUnknown;
   llvm::SourceMgr::DiagHandlerTy Report;
+  decltype(&llvm::sys::fs::expand_tilde) ExpandTilde;
 };
 
 extern "C" {

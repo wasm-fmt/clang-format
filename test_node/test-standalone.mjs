@@ -49,6 +49,11 @@ test("formatter state and diagnostics stay local to each call", () => {
 	const code = "int f(){return 1;}";
 	assert.equal(a.format(code), "int f()\n{\n    return 1;\n}");
 	assert.throws(() => format(code, "a.cc", "NotAStyleKey: 1"), /unknown key 'NotAStyleKey'/);
+	// The library keeps inheritance inside its virtual filesystem.
+	assert.throws(
+		() => format(code, "a.cc", "BasedOnStyle: InheritParentConfig=~/style"),
+		/Failed to inherit configuration directory \/~\/style/,
+	);
 	assert.equal(b.format(code), "int f() { return 1; }");
 	assert.equal(a.format(code), "int f()\n{\n    return 1;\n}");
 	a[Symbol.dispose]();

@@ -1,5 +1,6 @@
 #include "MatchFilePath.h"
 #include "bridge.h"
+#include "host.h"
 
 namespace clang::format {
 using namespace llvm;
@@ -26,15 +27,16 @@ Expected<FormatStyle> getStyle(StringRef Style, StringRef Filename,
     FS = vfs::getRealFileSystem().get();
   if (!Report) {
     Report = [](const SMDiagnostic &Diag, void *) {
-      Diag.print(nullptr, errs());
+      // LLVM's YAML input disables colors even on a color terminal.
+      Diag.print(nullptr, errs(), /*ShowColors=*/false);
     };
   }
   FormatStyle Result{};
   std::string Error;
-  if (!bridge::resolve(
-          Result, Error,
-          {Style, Filename, Fallback, Code, FS, AllowUnknown, Report})) {
-    return createStringError(Error);
+  if (!bridge::resolve(Result, Error,
+                       {Style, Filename, Fallback, Code, FS, AllowUnknown,
+                        Report, sys::fs::expand_tilde})) {
+    return createStringError(cli::displayPaths(std::move(Error)));
   }
   return Result;
 }
