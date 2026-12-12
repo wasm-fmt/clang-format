@@ -1,122 +1,70 @@
+const encoder = new TextEncoder();
+const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+const Status = { success: 0, error: 1, unchanged: 2 };
 let wasm;
 
-export function set_wasm(_wasm) {
-	wasm = _wasm;
-	assert_init = () => {};
+export function initialized() {
+	return wasm !== undefined;
 }
 
-const registry =
-	typeof FinalizationRegistry === "undefined"
-		? { register: () => {}, unregister: () => {} }
-		: new FinalizationRegistry((impl) => {
-				impl.delete();
-			});
+export function initSync(input) {
+	if (initialized()) return;
+	const module = input instanceof WebAssembly.Module ? input : new WebAssembly.Module(input);
+	const { exports } = new WebAssembly.Instance(module, {});
+	exports._initialize();
+	wasm = exports;
+}
 
-export class ClangFormat {
-	constructor() {
-		assert_init();
-		this._impl = new wasm.ClangFormat();
-		registry.register(this, this._impl, this);
-	}
+export function assertInit() {
+	if (!initialized()) throw new Error("clang-format has not been initialized");
+}
 
-	with_style(style) {
-		this._impl.with_style(style);
-		return this;
-	}
+function write(buffer, bytes) {
+	const ptr = buffer(bytes.length);
+	// Resizing a Wasm string may grow memory and detach old views.
+	new Uint8Array(wasm.memory.buffer, ptr, bytes.length).set(bytes);
+}
 
-	with_fallback_style(style) {
-		this._impl.with_fallback_style(style);
-		return this;
-	}
+function read(ptr, length) {
+	return decoder.decode(new Uint8Array(wasm.memory.buffer, ptr, length));
+}
 
-	format(content, filename = "<stdin>") {
-		const result = this._impl.format(content, filename);
-		return unwrap(result) ?? content;
-	}
+function output(binary = false) {
+	const bytes = new Uint8Array(wasm.memory.buffer, wasm.output_data(), wasm.output_size());
+	return binary ? bytes.slice() : decoder.decode(bytes);
+}
 
-	format_range(content, offset, length, filename = "<stdin>") {
-		const result = this._impl.format_range(content, filename, offset, length);
-		return unwrap(result) ?? content;
-	}
-
-	format_line(content, from, to, filename = "<stdin>") {
-		const result = this._impl.format_line(content, filename, from, to);
-		return unwrap(result) ?? content;
-	}
-
-	static version() {
-		assert_init();
-		return wasm.ClangFormat.version();
-	}
-
-	static dump_config({ style = "file", filename = "<stdin>", code = "" } = {}) {
-		assert_init();
-		const result = wasm.ClangFormat.dump_config(style, filename, code);
-		return unwrap(result);
-	}
-
-	[Symbol.dispose]() {
-		if (this._impl) {
-			registry.unregister(this);
-			this._impl.delete();
-			this._impl = null;
+function byteRanges(bytes, ranges) {
+	return ranges.map(({ offset, length = bytes.length - offset }) => {
+		if (!Number.isSafeInteger(offset) || offset < 0 || offset >= bytes.length) {
+			throw new RangeError(`offset ${offset} is outside the file`);
 		}
-	}
+		if (!Number.isSafeInteger(length) || length < 0 || length > bytes.length - offset) {
+			throw new RangeError(`invalid length ${length}, offset + length (${offset + length}) is outside the file.`);
+		}
+		return { offset, length };
+	});
 }
 
-function assert_init() {
-	throw new Error("uninit");
-}
+export function run(content, { ranges, ...options }) {
+	assertInit();
+	const bytes = typeof content === "string" ? encoder.encode(content) : content;
+	if (!(bytes instanceof Uint8Array)) throw new TypeError("expected source text or UTF-8 bytes");
+	if (ranges && bytes.length) options.ranges = byteRanges(bytes, ranges);
 
-function unwrap(result) {
-	const { status, content } = result;
-	if (status === wasm.ResultStatus.Error) {
-		throw Error(content);
+	const metadata = encoder.encode(JSON.stringify(options));
+	write(wasm.source_buffer, bytes);
+	write(wasm.options_buffer, metadata);
+	const status = wasm.format();
+	if (status === Status.error) {
+		const diagnostics = read(wasm.diagnostics_data(), wasm.diagnostics_size());
+		throw new Error(diagnostics + output());
 	}
-	if (status === wasm.ResultStatus.Unchanged) {
-		return null;
-	}
-	return content;
+	return status === Status.unchanged ? content : output(content instanceof Uint8Array && !options.mode);
 }
 
 export function version() {
-	return ClangFormat.version();
-}
-
-export function dump_config(args) {
-	return ClangFormat.dump_config(args);
-}
-
-export function format(content, filename = "<stdin>", style = "LLVM") {
-	const formatter = new ClangFormat();
-	try {
-		return formatter.with_style(style).format(content, filename);
-	} finally {
-		formatter[Symbol.dispose]();
-	}
-}
-
-export function format_line_range(content, from, to, filename = "<stdin>", style = "LLVM") {
-	const formatter = new ClangFormat().with_style(style);
-	try {
-		if (from < 1) {
-			throw Error("start line should be at least 1");
-		}
-		if (from > to) {
-			throw Error("start line should not exceed end line");
-		}
-
-		return formatter.format_line(content, from, to, filename);
-	} finally {
-		formatter[Symbol.dispose]();
-	}
-}
-
-export function format_byte_range(content, offset, length, filename = "<stdin>", style = "LLVM") {
-	const formatter = new ClangFormat().with_style(style);
-	try {
-		return formatter.format_range(content, offset, length, filename);
-	} finally {
-		formatter[Symbol.dispose]();
-	}
+	assertInit();
+	wasm.version();
+	return output();
 }

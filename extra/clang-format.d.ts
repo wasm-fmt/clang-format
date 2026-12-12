@@ -33,7 +33,18 @@
  *  - A string which represents `.clang-format` content.
  *
  */
-export type Style = "LLVM" | "Google" | "Chromium" | "Mozilla" | "WebKit" | "Microsoft" | "GNU" | (string & {});
+export type Style =
+	| "LLVM"
+	| "Google"
+	| "Chromium"
+	| "Mozilla"
+	| "WebKit"
+	| "Microsoft"
+	| "GNU"
+	| "clang-format"
+	| "none"
+	| "file"
+	| (string & {});
 
 /**
  * The filename to use for determining the language.
@@ -78,7 +89,6 @@ export type Filename =
  */
 export declare function format(content: string, filename?: Filename, style?: Style): string;
 
-
 /**
  * Formats the specified range of lines in the given content using the specified style.
  *
@@ -115,8 +125,8 @@ export declare function format_line_range(
  * Formats the specified range of bytes in the given content using the specified style.
  *
  * @param {string} content - The content to format.
- * @param {number} offset - The byte offset where formatting should start.
- * @param {number} length - The number of bytes to format.
+ * @param {number} offset - The zero-based UTF-8 byte offset where formatting should start.
+ * @param {number} length - The number of bytes to format, or zero for the remainder of the input.
  * @param {Filename} filename - The filename to use for determining the language.
  * @param {Style} style - The style to use for formatting.
  *   Supported style values are:
@@ -151,11 +161,14 @@ export declare function format_byte_range(
  */
 export declare function version(): string;
 
+/** Resolve a style to the YAML configuration used by Clang. */
+export declare function dump_config(options?: { style?: Style; filename?: Filename; code?: string }): string;
+
 /**
  * A class for formatting code using clang-format.
  *
  * This class provides a fluent API for configuring and applying code formatting.
- * It wraps the underlying WebAssembly implementation and manages memory automatically.
+ * Instances store their own formatting options and share the initialized WebAssembly module.
  *
  * @example
  * ```typescript
@@ -163,7 +176,6 @@ export declare function version(): string;
  * const formatted = formatter
  *     .with_style('Google')
  *     .format(code, 'main.c');
- * formatter[Symbol.dispose](); // Clean up memory
  * ```
  */
 export declare class ClangFormat {
@@ -204,8 +216,8 @@ export declare class ClangFormat {
 	 * Formats the specified range of bytes in the given content.
 	 *
 	 * @param content - The content to format.
-	 * @param offset - The byte offset where formatting should start.
-	 * @param length - The number of bytes to format.
+	 * @param offset - The zero-based UTF-8 byte offset where formatting should start.
+	 * @param length - The number of bytes to format, or zero for the remainder of the input.
 	 * @param filename - The filename to use for determining the language. Defaults to "<stdin>".
 	 * @returns The formatted content.
 	 * @throws {Error} If formatting fails.
@@ -245,10 +257,8 @@ export declare class ClangFormat {
 	static dump_config(options?: { style?: Style; filename?: Filename; code?: string }): string;
 
 	/**
-	 * Disposes of the underlying WebAssembly resources.
-	 *
-	 * This method is called automatically when using the `using` statement (ES2022+).
-	 * It can also be called manually to free memory.
+	 * Clears this formatter's options and prevents further use of the instance.
+	 * This method is called automatically when using the `using` statement.
 	 */
 	[Symbol.dispose](): void;
 }

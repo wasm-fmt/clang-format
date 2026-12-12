@@ -10,6 +10,7 @@
 		"include": [
 			"clang-format-*",
 			"clang-format.*",
+			"LICENSE*",
 			"*.md"
 		],
 		"exclude": [

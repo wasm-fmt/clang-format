@@ -1,19 +1,7 @@
 /* @ts-self-types="./clang-format.d.ts" */
 import { readFileSync } from "node:fs";
-import { set_wasm } from "./clang-format-binding.js";
-import { createModule } from "./clang-format.js";
+import { initSync } from "./clang-format-binding.js";
 
-const wasmUrl = new URL("clang-format.wasm", import.meta.url);
-const wasmBytes = readFileSync(wasmUrl);
+initSync(readFileSync(new URL("./clang-format.wasm", import.meta.url)));
 
-const wasm = createModule({ wasm: wasmBytes });
-set_wasm(wasm);
-
-export {
-	ClangFormat,
-	dump_config,
-	format,
-	format_byte_range,
-	format_line_range,
-	version,
-} from "./clang-format-binding.js";
+export * from "./clang-format.js";

@@ -17,16 +17,8 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
-            - name: Install llvm and clang
-              run: sudo apt-get install llvm clang
-            - name: Install CMake
-              run: sudo apt-get install cmake
-            - name: Install Ninja
-              run: sudo apt-get install ninja-build
-            - name: Install Emscripten
-              uses: emscripten-core/setup-emsdk@4528d102f7230f0e7b276855c01ea1159be0e984 # v16
-              with:
-                  version: 4.0.23
+            - name: Install native build tools
+              run: sudo apt-get install -y clang cmake ninja-build patch
 
             - name: Install Node
               uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -44,6 +36,9 @@ jobs:
               shell: bash
               env:
                   WASM_OPT: 1
+
+            - name: Test release build
+              run: node --test "test_node/*.mjs"
 
             # Ensure npm 11.5.1 or later is installed
             - name: Update npm

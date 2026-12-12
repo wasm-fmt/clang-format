@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+	<meta charset="utf-8">
+	<title>clang-format browser tests</title>
+	<h1>clang-format browser tests</h1>
+	<pre id="results">Loading…</pre>
+	<script type="module">
+		import init, { dump_config, format, format_line_range, version } from "../pkg/clang-format-web.js";
+
+		const results = document.querySelector("#results");
+		const cases = ["main.c", "main.cc", "Main.java", "main.cs", "main.js", "main.ts", "main.m", "main.mm", "main.proto"];
+
+		async function fixture(name) {
+			const response = await fetch("../test_data/" + name);
+			if (!response.ok) throw new Error(`${name} returned HTTP ${response.status}`);
+			return response.text();
+		}
+
+		try {
+			await init();
+			results.textContent = version() + "\n";
+			const config = dump_config({ style: "BasedOnStyle: LLVM\nIndentWidth: 7" });
+			if (!/^IndentWidth:\s+7$/m.test(config)) throw new Error("YAML configuration");
+			const prefix = "// 中文🦊\r\n";
+			const range = format_line_range(prefix + "int   x;\r\nint   y;", 2, 2);
+			if (range !== prefix + "int x;\r\nint   y;") throw new Error("UTF-8 line range");
+			results.textContent += "PASS YAML and UTF-8 ranges\n";
+			for (const name of cases) {
+				const [input, expected] = await Promise.all([fixture(name), fixture(name + ".snap")]);
+				if (format(input, name) !== expected) throw new Error(`${name} differs from its snapshot`);
+				results.textContent += `PASS ${name}\n`;
+			}
+			results.textContent += `Passed all ${cases.length} snapshots`;
+		} catch (error) {
+			results.textContent += "FAIL " + error.message;
+			throw error;
+		}
+	</script>
+</html>

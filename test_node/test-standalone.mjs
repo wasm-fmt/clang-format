@@ -1,0 +1,85 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { test } from "node:test";
+import init, {
+	ClangFormat,
+	dump_config,
+	format,
+	format_byte_range,
+	format_line_range,
+	initSync,
+	version,
+} from "../pkg/clang-format-web.js";
+
+const bytes = await readFile(new URL("../pkg/clang-format.wasm", import.meta.url));
+const module = await WebAssembly.compile(bytes);
+
+test("standalone module and browser initialization", async () => {
+	assert.deepEqual(WebAssembly.Module.imports(module), []);
+	assert.throws(() => format("int x;"), /initialized/);
+	await assert.rejects(init(new Response(null, { status: 404 })), /404/);
+	const pending = init(Promise.resolve(module));
+	assert.equal(init(), pending);
+	await pending;
+	assert.match(version(), /clang-format version \d+\.\d+\.\d+/);
+	assert.equal(format("int n=1;"), "int n = 1;");
+	initSync(bytes);
+	assert.equal(ClangFormat.version(), version());
+});
+
+test("YAML documents and JSON options use the file's language", () => {
+	const style = `---
+BasedOnStyle: LLVM
+AllowShortFunctionsOnASingleLine: None
+IndentWidth: 3
+---
+Language: JavaScript
+IndentWidth: 6
+`;
+	assert.equal(format("int f(){return 1;}", "a.cc", style), "int f() {\n   return 1;\n}");
+	assert.equal(format("function f(){return 1;}", "a.js", style), "function f() {\n      return 1;\n}");
+	assert.match(dump_config({ style, filename: "a.js" }), /^IndentWidth:\s+6$/m);
+	assert.match(ClangFormat.dump_config({ style: JSON.stringify({ IndentWidth: 7 }) }), /^IndentWidth:\s+7$/m);
+	assert.match(dump_config(), /^IndentWidth:\s+2$/m);
+});
+
+test("formatter state and diagnostics stay local to each call", () => {
+	const a = new ClangFormat().with_fallback_style("Microsoft");
+	const b = new ClangFormat().with_style("LLVM");
+	const code = "int f(){return 1;}";
+	assert.equal(a.format(code), "int f()\n{\n    return 1;\n}");
+	assert.throws(() => format(code, "a.cc", "NotAStyleKey: 1"), /unknown key 'NotAStyleKey'/);
+	assert.equal(b.format(code), "int f() { return 1; }");
+	assert.equal(a.format(code), "int f()\n{\n    return 1;\n}");
+	a[Symbol.dispose]();
+	assert.throws(() => a.format(code), /disposed/);
+	assert.equal(b.format(""), "");
+});
+
+test("preserves BOM, embedded NULs, and JSON array formatting", () => {
+	assert.equal(format("\uFEFFint   x;\n"), "\uFEFFint x;\n");
+	assert.equal(format("int a;\0 int    b;"), "int a;\n\0 int b;");
+	assert.equal(format('[{"a":1},{"b":2}]', "a.json"), '[\n  {\n    "a": 1\n  },\n  {\n    "b": 2\n  }\n]');
+});
+
+test("ranges count UTF-8 bytes, handle CRLF and reject overflow", () => {
+	const prefix = "// 中文🦊\r\n";
+	const code = prefix + "int     x;\r\nint     y;\r\n";
+	const offset = Buffer.byteLength(prefix);
+	const first = prefix + "int x;\r\nint     y;\r\n";
+	assert.equal(format_byte_range(code, offset, 8, "a.cc"), first);
+	assert.equal(format_line_range(code, 2, 2, "a.cc"), first);
+	assert.equal(format_line_range("int   x;\nint   y;", 3, 3), "int   x;\nint y;");
+	assert.equal(format_line_range("int   x;\nint   y;\n", 3, 3), "int   x;\nint   y;\n");
+	assert.equal(format_byte_range(code, offset, 0, "a.cc"), prefix + "int x;\r\nint y;\r\n");
+	assert.throws(() => format_line_range(code, 0, 2), /at least 1/);
+	assert.throws(() => format_line_range(code, 3, 2), /exceed/);
+	assert.throws(() => format_byte_range(code, 2, 0xffffffff), /invalid length/);
+	assert.throws(() => format_byte_range(code, -1, 0), /outside the file/);
+});
+
+test("memory growth does not invalidate subsequent reads", () => {
+	const large = "// " + "x".repeat(5 * 1024 * 1024) + "\nint   x;";
+	assert.equal(format(large, "a.cc").slice(-7), "\nint x;");
+	assert.equal(format("int   y;"), "int y;");
+});

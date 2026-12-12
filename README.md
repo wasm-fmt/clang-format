@@ -1,6 +1,11 @@
 [![Test](https://github.com/wasm-fmt/clang-format/actions/workflows/test.yml/badge.svg)](https://github.com/wasm-fmt/clang-format/actions/workflows/test.yml)
 
-# Install
+# clang-format for WebAssembly
+
+Use LLVM's clang-format in the browser, in Node.js, Deno or Bun, or from the command line.
+The JavaScript API and the CLI share the same `clang-format.wasm` module.
+
+## Install
 
 [![npm](https://img.shields.io/npm/v/@wasm-fmt/clang-format?color=f34b7d)](https://www.npmjs.com/package/@wasm-fmt/clang-format)
 
@@ -14,110 +19,162 @@ npm install @wasm-fmt/clang-format
 npx jsr add @fmt/clang-format
 ```
 
-# Usage
+## Usage
 
-## CLI
+### CLI
 
-This repository contains 3 executable files, namely `clang-format`, `git-clang-format` and `clang-format-diff`.
-For more information, please refer to https://clang.llvm.org/docs/ClangFormat.html
+The Node.js launcher runs LLVM's original `ClangFormat.cpp` compiled to WebAssembly.
+It handles files, standard input, `.clang-format`, `.clang-format-ignore`, response files
+and in-place edits. Run `clang-format --help` for the supported options.
 
-## Node.js / Deno / Bun / Bundler
+```sh
+clang-format -i src/main.cc
+clang-format --dry-run --Werror src/*.cc
+clang-format --style=file:config/format.yaml < src/main.cc
+clang-format -i --files=sources.txt
+```
+
+On Windows, use a file list or individual paths if your shell does not expand wildcards.
+The CLI resolves drive letters and UNC shares through Node.js. It reads source files as
+bytes so CRLF line endings and byte offsets reach Clang intact.
+
+The package also includes LLVM's [git-clang-format and clang-format-diff](https://clang.llvm.org/docs/ClangFormat.html) Python scripts.
+
+### Node.js / Deno / Bun
+
+The default npm entry point initializes the formatter on import.
 
 ```javascript
 import { format } from "@wasm-fmt/clang-format";
 
-const source = `
-#include <iostream>
-using namespace std;
-auto main() -> int{
-std::cout << "Hello World!" << std::endl;
-return 0;}
-`;
-
-// JSON representation of Clang-Format Style Options
-const config = JSON.stringify({
-	BasedOnStyle: "Chromium",
-	IndentWidth: 4,
-	ColumnLimit: 80,
-});
-
-// or YAML representation of Clang-Format Style Options which is used in `.clang-format` file
-const config2 = `---
-BasedOnStyle: Chromium
-IndentWidth: 4
-ColumnLimit: 80
-
-...
-`;
-
-// or the preset name
-const config3 = "Chromium";
-
-const formatted = format(source, "main.cc", config);
-
-console.log(formatted);
+console.log(format("int n=42;", "main.cc")); // int n = 42;
 ```
 
-The third argument of `format` is a Clang-Format Style Options, which can be one of the following:
+### Web
 
-1. A preset: LLVM, GNU, Google, Chromium, Microsoft, Mozilla, WebKit.
-2. A YAML/JSON string representing the style options.
-3. the string content of a `.clang-format` file.
-
-See [Clang-Format Style Options](https://clang.llvm.org/docs/ClangFormatStyleOptions.html) for more information.
-
-## Web
-
-For web environments, you need to initialize WASM module manually:
+Call `init()` once before formatting. By default it fetches `clang-format.wasm` next to the web module.
 
 ```javascript
 import init, { format } from "@wasm-fmt/clang-format/web";
 
 await init();
 
-const source = `
-#include <iostream>
-using namespace std;
-auto main() -> int{
-std::cout << "Hello World!" << std::endl;
-return 0;}
-`;
-
-const formatted = format(source, "main.cc", "Chromium");
-console.log(formatted);
+console.log(format("int n=42;", "main.cc", "Chromium")); // int n = 42;
 ```
+
+For a plain HTML page, serve `clang-format-web.js`, `clang-format.js`, `clang-format-binding.js` and
+`clang-format.wasm` from the same directory. Import `./clang-format-web.js` in a module script.
+Serving the Wasm file with the `application/wasm` MIME type enables streaming compilation.
+You can also pass a URL, a response, bytes or a compiled `WebAssembly.Module` to `init`.
+Use `initSync(bytesOrModule)` when you already have the bytes or module.
+Formatting is synchronous, so use a Web Worker for large inputs.
 
 ### Vite
 
-```JavaScript
+Vite resolves the URL of `clang-format.wasm` for `init()`.
+
+```javascript
 import init, { format } from "@wasm-fmt/clang-format/vite";
 
 await init();
-// ...
+console.log(format("int n=42;", "main.cc")); // int n = 42;
 ```
 
-## Entry Points
+## API
 
-- `.` - Auto-detects environment (Node.js uses node, Webpack uses bundler, default is ESM)
-- `./node` - Node.js environment (no init required)
-- `./esm` - ESM environments like Deno (no init required)
-- `./bundler` - Bundlers like Webpack (no init required)
-- `./web` - Web browsers (requires manual init)
-- `./vite` - Vite bundler (requires manual init)
+After initialization, all JavaScript entry points expose the same formatting functions.
 
-# How does it work?
+### Configuration
 
-[Clang-Format] is a tool to format C/C++/Java/JavaScript/TypeScript/Objective-C/Protobuf/C# code.
+`format(source, filename, style)` returns the formatted source as a string. Clang infers
+the language from `filename`, which defaults to `"<stdin>"`. The style defaults to `"LLVM"`.
+Pass a preset name, an inline style, or the YAML or JSON text of a `.clang-format` file.
+The library uses an in-memory filesystem, so your application must read local configuration files.
 
-This package is a WebAssembly build of Clang-Format, with a JavaScript wrapper.
+```javascript
+import { format } from "@wasm-fmt/clang-format";
 
-[Clang-Format]: https://clang.llvm.org/docs/ClangFormat.html
+const source = "int main(){return 0;}";
+const yaml = `BasedOnStyle: Chromium
+IndentWidth: 4`;
+const json = JSON.stringify({ BasedOnStyle: "Chromium", IndentWidth: 4 });
 
-# Build from source
+format(source, "main.cc", "Google");
+format(source, "main.cc", yaml);
+format(source, "main.cc", json);
+```
 
-1. Install [LLVM](https://llvm.org/docs/GettingStarted.html) and [Clang](https://clang.llvm.org/get_started.html) (version 18 or later).
-2. Install [CMake](https://cmake.org/download/) (version 3.27 or later).
-3. Install [Ninja](https://ninja-build.org/) (version 1.11 or later).
-4. Install [Emscripten](https://emscripten.org/docs/getting_started/downloads.html) (version 4.0.9).
-5. Clone this repository.
-6. Run scripts/build.sh.
+Use `new ClangFormat().with_style(style)` to reuse a style across calls.
+`dump_config({ filename, style })` returns the resolved configuration as YAML.
+See [Clang-Format Style Options](https://clang.llvm.org/docs/ClangFormatStyleOptions.html) for the available settings.
+
+### Range formatting
+
+Both functions return the entire source with the requested range formatted.
+
+- `format_line_range(source, first, last, filename, style)` uses one-based line numbers and includes both endpoints.
+- `format_byte_range(source, offset, length, filename, style)` uses zero-based UTF-8 byte offsets.
+  A length of zero formats through the end of the input.
+
+For non-ASCII text, use `new TextEncoder().encode(prefix).byteLength` to find the byte offset after a prefix.
+
+### Entry Points
+
+| npm entry point | Environment | Initialization |
+| --- | --- | --- |
+| `@wasm-fmt/clang-format` | `./node` for Node.js and Bun, `./esm` otherwise | Automatic |
+| `@wasm-fmt/clang-format/node` | Node.js and Bun | Automatic |
+| `@wasm-fmt/clang-format/esm` | Deno and other runtimes with Wasm source phase imports | Automatic |
+| `@wasm-fmt/clang-format/web` | Browsers | `init()` or `initSync()` |
+| `@wasm-fmt/clang-format/vite` | Vite | `init()` or `initSync()` |
+| `@wasm-fmt/clang-format/wasm` | [Standalone WebAssembly](#standalone-webassembly) | Handled by the host |
+
+The JSR package exposes `@fmt/clang-format/node` and `@fmt/clang-format/web`.
+
+## Standalone WebAssembly
+
+The raw `clang-format.wasm` binary has zero imports. It can run in a WebAssembly
+host without JavaScript, Emscripten or a WASI runtime.
+
+## How does it work?
+
+The WASI SDK supplies the compiler and static libraries at build time.
+
+The core contains LLVM's [Clang-Format](https://clang.llvm.org/docs/ClangFormat.html)
+and a small C interface. JavaScript writes UTF-8 source and options into module memory,
+then reads formatted text or diagnostics. Library calls use an in-memory filesystem.
+
+The CLI loads a second module, `clang-format-cli.wasm`. It imports formatting functions,
+memory, an allocator and the indirect function table from `./clang-format.wasm`.
+The linker reserves separate stacks, static data and table slots for the two modules.
+Their private C++ interface requires a pair from the same build. Keep both binaries
+together when copying the CLI.
+
+The remaining imports come from `./clang-format-host.js`, which supplies arguments,
+standard streams and filesystem access through Node.js. On Windows each drive or UNC
+share has its own root during LLVM's search for parent configuration files. The Node.js
+launcher resolves the two relative imports explicitly so it also works on versions
+without native Wasm module loading.
+
+## Build from source
+
+Install a native C/C++ compiler with C++17 support, CMake 3.27+, Ninja, Python 3,
+`patch`, Bash and Node.js (see `.node-version`).
+
+```sh
+./scripts/build.sh
+node --test "test_node/*.mjs"
+node pkg/clang-format-cli.cjs --version
+```
+
+CMake downloads and verifies the pinned LLVM sources and WASI SDK for Linux or macOS
+on x86-64 or arm64. Set `WASI_SDK_PATH` to use a local WASI SDK 35 installation.
+The first stage builds native TableGen tools. The second cross-compiles the CLI and core.
+The build verifies that the core has zero imports and the two binaries link without
+overlapping memory or function table entries. The package is written to `pkg/`.
+
+Set `CMAKE_BUILD_PARALLEL_LEVEL` to limit parallel jobs on memory-constrained machines.
+Set `WASM_OPT=1` to try an additional size optimization with Binaryen's `wasm-opt`.
+
+To run the browser tests, start `python3 -m http.server --bind 127.0.0.1` in the repository
+root after building and open [the test page](http://127.0.0.1:8000/test_web/).

@@ -1,0 +1,80 @@
+--- a/llvm/lib/Support/CommandLine.cpp
++++ b/llvm/lib/Support/CommandLine.cpp
+@@ -19,4 +19,7 @@
+
+ #include "DebugOptions.h"
++#ifdef __wasm__
++#include "cli/host.h"
++#endif
+
+ #include "llvm-c/Support.h"
+@@ -1302,4 +1305,12 @@
+     // always have an absolute path deduced from the containing file.
+     SmallString<128> CurrDir;
++#ifdef __wasm__
++    if (host_is_windows() && CurrentDir.empty()) {
++      CurrDir = FName;
++      if (auto EC = FS->makeAbsolute(CurrDir))
++        return createStringError(EC, Twine("cannot get absolute path for: ") + FName);
++      FName = CurrDir.c_str();
++    } else
++#endif
+     if (llvm::sys::path::is_relative(FName)) {
+       if (CurrentDir.empty()) {
+@@ -1539,5 +1550,8 @@
+   SmallVector<const char *, 20> newArgv(argv, argv + argc);
+   BumpPtrAllocator A;
+-#ifdef _WIN32
++#ifdef __wasm__
++  auto Tokenize = host_is_windows() ? cl::TokenizeWindowsCommandLine
++                                    : cl::TokenizeGNUCommandLine;
++#elif defined(_WIN32)
+   auto Tokenize = cl::TokenizeWindowsCommandLine;
+ #else
+--- a/llvm/lib/Support/Path.cpp
++++ b/llvm/lib/Support/Path.cpp
+@@ -977,4 +977,5 @@
+ }
+
++#if !defined(__wasm__)
+ std::error_code make_absolute(SmallVectorImpl<char> &path) {
+   sandbox::violationIfEnabled();
+@@ -990,4 +991,5 @@
+   return {};
+ }
++#endif
+
+ std::error_code create_directories(const Twine &Path, bool IgnoreExisting,
+@@ -1251,5 +1253,5 @@
+
+ // Include the truly platform-specific parts.
+-#if defined(LLVM_ON_UNIX)
++#if defined(LLVM_ON_UNIX) && !defined(__wasm__)
+ #include "Unix/Path.inc"
+ #endif
+@@ -1307,4 +1309,5 @@
+ }
+
++#if !defined(__wasm__)
+ Error TempFile::keep(const Twine &Name) {
+   assert(!Done);
+@@ -1357,4 +1360,5 @@
+   return errorCodeToError(RenameEC);
+ }
++#endif
+
+ Error TempFile::keep() {
+--- a/llvm/lib/Support/VirtualFileSystem.cpp
++++ b/llvm/lib/Support/VirtualFileSystem.cpp
+@@ -420,4 +420,5 @@
+ }
+
++#if !defined(__wasm__)
+ IntrusiveRefCntPtr<FileSystem> vfs::getRealFileSystem() {
+   static IntrusiveRefCntPtr<FileSystem> FS =
+@@ -427,4 +428,5 @@
+   return FS;
+ }
++#endif
+
+ std::unique_ptr<FileSystem> vfs::createPhysicalFileSystem() {
