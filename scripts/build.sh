@@ -47,10 +47,9 @@ mkdir -p pkg "$wasm/dist"
 package_wasm clang-format.wasm
 package_wasm clang-format-cli.wasm
 cp -LR extra/. pkg/
-# Link the two packages from the same checkout, including unpublished edits.
-npm install --prefix "$bridge/bindgen" --offline --ignore-scripts --no-save \
-    --package-lock=false --no-audit --no-fund "$bridge/runtime"
-node "$bridge/bindgen/src/cli.js"
+# Use the local workspace CLI and its matching runtime.
+npm install --prefix "$bridge" --offline --ignore-scripts --no-save --no-audit --no-fund
+"$bridge/node_modules/.bin/wasm-fmt-bindgen"
 node scripts/check-wasm.mjs
 cp "$sources/llvm/LICENSE.TXT" pkg/LICENSE-LLVM.txt
 cp "$sources/clang/tools/clang-format/"{git-clang-format,clang-format-diff.py} pkg/
