@@ -132,10 +132,25 @@ For non-ASCII text, use `new TextEncoder().encode(prefix).byteLength` to find th
 | `@wasm-fmt/clang-format/esm` | Deno and other runtimes with Wasm source phase imports | Automatic |
 | `@wasm-fmt/clang-format/web` | Browsers | `init()` or `initSync()` |
 | `@wasm-fmt/clang-format/vite` | Vite | `init()` or `initSync()` |
-| `@wasm-fmt/clang-format/wasm` | Core Wasm binary with Bridge resource imports | Handled by the JS bindings |
+| `@wasm-fmt/clang-format/factory` | Independent formatter instances | `createFormatter(bytesOrModule)` |
+| `@wasm-fmt/clang-format/wasm` | Core Wasm binary with Bridge resource imports | Pass to the factory |
 | `@wasm-fmt/clang-format/component` | Standalone WebAssembly component | Load with a Component Model host |
 
-The JSR package exposes `@fmt/clang-format/node` and `@fmt/clang-format/web`.
+The JSR package exposes `@fmt/clang-format/node`, `@fmt/clang-format/web` and `@fmt/clang-format/factory`.
+
+### Independent JavaScript instances
+
+Use the default package for a shared instance. The factory accepts bytes or a
+compiled module and creates an independent instance each time.
+
+```js
+import { readFileSync } from "node:fs";
+import { createFormatter } from "@wasm-fmt/clang-format/factory";
+
+const bytes = readFileSync(new URL(import.meta.resolve("@wasm-fmt/clang-format/wasm")));
+const formatter = createFormatter(bytes);
+console.log(formatter.format("int n=42;", "main.cc"));
+```
 
 ### Component hosts
 

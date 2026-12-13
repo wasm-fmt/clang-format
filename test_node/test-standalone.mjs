@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { createBridgeHost } from "../pkg/clang-format-runtime.js";
+import { createFormatter } from "../pkg/clang-format-factory.js";
 import init, {
 	ClangFormat,
 	dump_config,
@@ -41,6 +42,18 @@ test("Bridge resources keep parsed options and distinguish empty and absent rang
 	runtime.releaseConfig(handle);
 	assert.throws(() => runtime.format(code, "a.cc", handle), /released/);
 	assert.equal(runtime.format(code, "a.cc"), "int f() { return 1; }");
+});
+
+test("factory instances work without initializing the web singleton", () => {
+	const a = createFormatter(module);
+	const b = createFormatter(bytes);
+	assert.notEqual(a.ClangFormat, b.ClangFormat);
+	assert.throws(() => a.format("int x;", "a.cc", "BadKey: true"), /unknown key/);
+	assert.equal(b.format("int  x;"), "int x;");
+	assert.equal(a.format("int  y;"), "int y;");
+	const input = new TextEncoder().encode("int  z;");
+	assert.deepEqual(a.format(input), new TextEncoder().encode("int z;"));
+	assert.throws(() => b.format_byte_range("// 中文", 4, 1), /UTF-8/);
 });
 
 test("browser initialization", async () => {

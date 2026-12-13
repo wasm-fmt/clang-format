@@ -4,7 +4,8 @@
 	"version": "23.1.6",
 	"exports": {
 		"./node": "./clang-format-node.js",
-		"./web": "./clang-format-web.js"
+		"./web": "./clang-format-web.js",
+		"./factory": "./clang-format-factory.js"
 	},
 	"publish": {
 		"include": [
