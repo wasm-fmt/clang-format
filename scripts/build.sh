@@ -7,15 +7,7 @@ wasm="$PWD/build/wasm"
 sources="$host/_deps/llvm_project-src"
 sdk=${WASI_SDK_PATH:-"$host/_deps/wasi_sdk-src"}
 
-# Use a sibling checkout for local development or the checkout provided by CI.
-bridge=${WASM_FMT_BRIDGE:-"$PWD/../wasm_fmt_bridge"}
-if [[ -z "${WASM_FMT_BRIDGE:-}" && -d build/bridge ]]; then
-    bridge="$PWD/build/bridge"
-fi
-component() {
-    cargo run --quiet --locked --manifest-path "$bridge/Cargo.toml" -p wasm-fmt-component -- "$@"
-}
-component c-bindings "$wasm/bridge"
+wasm-fmt-component c-bindings "$wasm/bridge"
 
 cmake -G Ninja -S . -B "$host" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$host" --target llvm-tblgen clang-tblgen
@@ -37,7 +29,7 @@ package_wasm() {
         fi
     fi
     if [[ $1 == clang-format.wasm ]]; then
-        component build "$artifact" "$wasm/dist/$1"
+        wasm-fmt-component build "$artifact" "$wasm/dist/$1"
     else
         cp "$artifact" "pkg/$1"
     fi
@@ -47,9 +39,7 @@ mkdir -p pkg "$wasm/dist"
 package_wasm clang-format.wasm
 package_wasm clang-format-cli.wasm
 cp -LR extra/. pkg/
-# Use the local workspace CLI and its matching runtime.
-npm install --prefix "$bridge" --offline --ignore-scripts --no-save --no-audit --no-fund
-"$bridge/node_modules/.bin/wasm-fmt-bindgen"
+npm run build:bindings
 node scripts/check-wasm.mjs
 cp "$sources/llvm/LICENSE.TXT" pkg/LICENSE-LLVM.txt
 cp "$sources/clang/tools/clang-format/"{git-clang-format,clang-format-diff.py} pkg/

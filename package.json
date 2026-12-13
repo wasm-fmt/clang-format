@@ -46,7 +46,11 @@
 		"./package.json": "./package.json",
 		"./*": "./*"
 	},
+	"devDependencies": {
+		"@wasm-fmt/bindgen": "0.2.1"
+	},
 	"scripts": {
+		"build:bindings": "wasm-fmt-bindgen",
 		"version": "node ./scripts/sync_version.js && git add ."
 	},
 	"engines": {

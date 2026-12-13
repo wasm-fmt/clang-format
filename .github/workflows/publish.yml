@@ -17,13 +17,6 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
-            - name: Check out the Bridge build tools
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  repository: wasm-fmt/bridge
-                  ref: 5ceb67d00a970ef1d6e937e5421fc7e9edb84c9a
-                  path: build/bridge
-                  persist-credentials: false
             - name: Install native build tools
               run: sudo apt-get install -y clang cmake ninja-build patch
 
@@ -37,6 +30,12 @@ jobs:
             - name: Install wasm-opt
               run: |
                   npm install -g binaryen
+
+            - name: Install component builder
+              run: |
+                  version=$(node -p 'require("./package.json").devDependencies["@wasm-fmt/bindgen"]')
+                  cargo install wasm-fmt-component --locked --version "$version"
+            - run: npm install --ignore-scripts --no-package-lock
 
             - name: Build
               run: ./scripts/build.sh

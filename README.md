@@ -87,7 +87,8 @@ console.log(format("int n=42;", "main.cc")); // int n = 42;
 
 ## API
 
-After initialization, all JavaScript entry points expose the same formatting functions.
+The default entry point uses a shared formatter. Pass the core bytes or a compiled `WebAssembly.Module` to
+`createFormatter` from `@wasm-fmt/clang-format/factory` for an independent instance.
 
 ### Configuration
 
@@ -125,39 +126,29 @@ For non-ASCII text, use `new TextEncoder().encode(prefix).byteLength` to find th
 
 ### Entry Points
 
-| npm entry point | Environment | Initialization |
-| --- | --- | --- |
-| `@wasm-fmt/clang-format` | `./node` for Node.js and Bun, `./esm` otherwise | Automatic |
-| `@wasm-fmt/clang-format/node` | Node.js and Bun | Automatic |
-| `@wasm-fmt/clang-format/esm` | Deno and other runtimes with Wasm source phase imports | Automatic |
-| `@wasm-fmt/clang-format/web` | Browsers | `init()` or `initSync()` |
-| `@wasm-fmt/clang-format/vite` | Vite | `init()` or `initSync()` |
-| `@wasm-fmt/clang-format/factory` | Independent formatter instances | `createFormatter(bytesOrModule)` |
-| `@wasm-fmt/clang-format/wasm` | Core Wasm binary with Bridge resource imports | Pass to the factory |
-| `@wasm-fmt/clang-format/component` | Standalone WebAssembly component | Load with a Component Model host |
+| npm entry point                    | Environment                                            | Initialization                   |
+| ---------------------------------- | ------------------------------------------------------ | -------------------------------- |
+| `@wasm-fmt/clang-format`           | `./node` for Node.js and Bun, `./esm` otherwise        | Automatic                        |
+| `@wasm-fmt/clang-format/node`      | Node.js and Bun                                        | Automatic                        |
+| `@wasm-fmt/clang-format/esm`       | Deno and other runtimes with Wasm source phase imports | Automatic                        |
+| `@wasm-fmt/clang-format/web`       | Browsers                                               | `init()` or `initSync()`         |
+| `@wasm-fmt/clang-format/vite`      | Vite                                                   | `init()` or `initSync()`         |
+| `@wasm-fmt/clang-format/factory`   | Independent formatter instances                        | `createFormatter(bytesOrModule)` |
+| `@wasm-fmt/clang-format/wasm`      | Core Wasm binary with Bridge resource imports          | Pass to the factory              |
+| `@wasm-fmt/clang-format/component` | Standalone WebAssembly component                       | Load with a Component Model host |
 
 The JSR package exposes `@fmt/clang-format/node`, `@fmt/clang-format/web` and `@fmt/clang-format/factory`.
-
-### Independent JavaScript instances
-
-Use the default package for a shared instance. The factory accepts bytes or a
-compiled module and creates an independent instance each time.
-
-```js
-import { readFileSync } from "node:fs";
-import { createFormatter } from "@wasm-fmt/clang-format/factory";
-
-const bytes = readFileSync(new URL(import.meta.resolve("@wasm-fmt/clang-format/wasm")));
-const formatter = createFormatter(bytes);
-console.log(formatter.format("int n=42;", "main.cc"));
-```
+The binary subpaths `/wasm` and `/component` are npm exports.
 
 ### Component hosts
 
-Load `clang-format.component.wasm` with the [Bridge `plugin` world](https://github.com/wasm-fmt/bridge/blob/5ceb67d00a970ef1d6e937e5421fc7e9edb84c9a/wit/bridge.wit).
-The component embeds the exact core used by JS and requires no host imports,
-CLI driver, WASI runtime or Node.js. A Rust host can use Wasmtime's
-`Component::from_file` and an empty component `Linker`.
+Choose a [GitHub release](https://github.com/wasm-fmt/clang-format/releases) that includes `clang-format.component.wasm`
+or extract `package/clang-format.component.wasm` from the npm tarball.
+Load this file directly in Wasmtime. It embeds `clang-format.wasm` and runs without Node.js.
+
+The component implements the [Bridge `plugin` world](https://github.com/wasm-fmt/bridge/blob/v0.2.1/wit/bridge.wit)
+from `wasm-fmt:bridge@0.2.0` and requires no host imports, CLI driver or WASI runtime.
+A Rust host can use Wasmtime's `Component::from_file` and an empty component `Linker`.
 
 For whole-file formatting, pass the source and optional filename. Configuration
 bytes encode a UTF-8 JSON object such as `{"style":"Google","fallback":"LLVM"}`.
@@ -190,13 +181,14 @@ without native Wasm module loading.
 
 Install a native C/C++ compiler with C++17 support, CMake 3.27+, Ninja, Python 3,
 `patch`, Bash, Rust with Cargo and Node.js (see `.node-version`).
-Use a matching [Bridge checkout](https://github.com/wasm-fmt/bridge/tree/5ceb67d00a970ef1d6e937e5421fc7e9edb84c9a) at
-`../wasm_fmt_bridge` or set `WASM_FMT_BRIDGE` to its directory. CI checks out
-that revision under `build/bridge`. The build links the Bridge npm workspaces
-offline and runs `wasm-fmt-bindgen` from that checkout. The generated `pkg/`
-includes the browser runtime.
+Install the published Bridge tools from the repository root. The build generates
+C bindings from the WIT bundled with `wasm-fmt-component` and copies the matching
+JavaScript runtime into `pkg/`.
 
 ```sh
+npm install --ignore-scripts --no-package-lock
+version=$(node -p 'require("./package.json").devDependencies["@wasm-fmt/bindgen"]')
+cargo install wasm-fmt-component --locked --version "$version"
 ./scripts/build.sh
 node --test "test_node/*.mjs"
 node pkg/clang-format-cli.cjs --version
