@@ -131,18 +131,15 @@ For non-ASCII text, use `new TextEncoder().encode(prefix).byteLength` to find th
 | `@wasm-fmt/clang-format/esm` | Deno and other runtimes with Wasm source phase imports | Automatic |
 | `@wasm-fmt/clang-format/web` | Browsers | `init()` or `initSync()` |
 | `@wasm-fmt/clang-format/vite` | Vite | `init()` or `initSync()` |
-| `@wasm-fmt/clang-format/wasm` | [Standalone WebAssembly](#standalone-webassembly) | Handled by the host |
+| `@wasm-fmt/clang-format/wasm` | Raw WebAssembly binary | Handled by the host |
 
 The JSR package exposes `@fmt/clang-format/node` and `@fmt/clang-format/web`.
 
-## Standalone WebAssembly
-
-The raw `clang-format.wasm` binary has zero imports. It can run in a WebAssembly
-host without JavaScript, Emscripten or a WASI runtime.
-
 ## How does it work?
 
-The WASI SDK supplies the compiler and static libraries at build time.
+The core `clang-format.wasm` module has zero imports and runs without
+JavaScript, Emscripten or a WASI runtime. The WASI SDK is used exclusively
+at build time.
 
 The core contains LLVM's [Clang-Format](https://clang.llvm.org/docs/ClangFormat.html)
 and a small C interface. JavaScript writes UTF-8 source and options into module memory,
