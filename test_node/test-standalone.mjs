@@ -15,12 +15,16 @@ import init, {
 const bytes = await readFile(new URL("../pkg/clang-format.wasm", import.meta.url));
 const module = await WebAssembly.compile(bytes);
 
-test("the core imports the Bridge resource constructor", () => {
+test("the component embeds the same core as the JS bindings", async () => {
+	const component = await readFile(new URL("../pkg/clang-format.component.wasm", import.meta.url));
 	assert.deepEqual(WebAssembly.Module.imports(module), [{
 		module: "[export]wasm-fmt:bridge/formatter@0.2.0",
 		name: "[resource-new]config",
 		kind: "function",
 	}]);
+	assert.equal(component.subarray(0, 8).toString("hex"), "0061736d0d000100");
+	assert.ok(component.indexOf(bytes) > 0);
+	assert.equal(component.indexOf(bytes), component.lastIndexOf(bytes));
 });
 
 test("Bridge resources keep parsed options and distinguish empty and absent ranges", () => {

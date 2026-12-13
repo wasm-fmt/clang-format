@@ -4,6 +4,7 @@
 
 Use LLVM's clang-format in the browser, in Node.js, Deno or Bun, or from the command line.
 The JavaScript API and the CLI share the same `clang-format.wasm` module.
+Component Model hosts such as Wasmtime can load `clang-format.component.wasm` directly.
 
 ## Install
 
@@ -132,8 +133,23 @@ For non-ASCII text, use `new TextEncoder().encode(prefix).byteLength` to find th
 | `@wasm-fmt/clang-format/web` | Browsers | `init()` or `initSync()` |
 | `@wasm-fmt/clang-format/vite` | Vite | `init()` or `initSync()` |
 | `@wasm-fmt/clang-format/wasm` | Core Wasm binary with Bridge resource imports | Handled by the JS bindings |
+| `@wasm-fmt/clang-format/component` | Standalone WebAssembly component | Load with a Component Model host |
 
 The JSR package exposes `@fmt/clang-format/node` and `@fmt/clang-format/web`.
+
+### Component hosts
+
+Load `clang-format.component.wasm` with the [Bridge `plugin` world](https://github.com/wasm-fmt/bridge/blob/016a58f44d0420aec924d89fd2da81da0d478424/wit/bridge.wit).
+The component embeds the exact core used by JS and requires no host imports,
+CLI driver, WASI runtime or Node.js. A Rust host can use Wasmtime's
+`Component::from_file` and an empty component `Linker`.
+
+For whole-file formatting, pass the source and optional filename. Configuration
+bytes encode a UTF-8 JSON object such as `{"style":"Google","fallback":"LLVM"}`.
+Register options to reuse them across requests. Language and style resolution
+still use each request's filename and source. Ranges use half-open UTF-8 byte
+offsets in the original text. Omitting ranges selects the whole file. An empty
+list leaves the source unchanged.
 
 ## How does it work?
 

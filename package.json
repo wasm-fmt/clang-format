@@ -38,6 +38,7 @@
 			"default": "./clang-format-vite.js"
 		},
 		"./wasm": "./clang-format.wasm",
+		"./component": "./clang-format.component.wasm",
 		"./package.json": "./package.json",
 		"./*": "./*"
 	},
