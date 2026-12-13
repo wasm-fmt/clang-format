@@ -68,14 +68,14 @@ jobs:
               working-directory: pkg
               run: npm pack
 
-            - name: Set version
-              id: vars
-              run: echo "version=${GITHUB_REF_NAME#v}" >> $GITHUB_OUTPUT
+            - name: Publish to GitHub Releases
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  tag="$GITHUB_REF_NAME"
+                  version="${tag#v}"
 
-            - name: Publish to Github Releases
-              uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
-              with:
-                  body: clang-format from [LLVM ${{ github.ref_name }}](https://github.com/llvm/llvm-project/releases/tag/llvmorg-${{steps.vars.outputs.version}}).
-                  files: |
-                      pkg/*.tgz
-                      pkg/*.wasm
+                  gh release create "$tag" pkg/*.tgz pkg/*.wasm \
+                      --verify-tag \
+                      --title "$tag" \
+                      --notes "clang-format from [LLVM $tag](https://github.com/llvm/llvm-project/releases/tag/llvmorg-$version)."
