@@ -37,11 +37,20 @@
 			"types": "./clang-format-web.d.ts",
 			"default": "./clang-format-vite.js"
 		},
+		"./factory": {
+			"types": "./clang-format-factory.d.ts",
+			"default": "./clang-format-factory.js"
+		},
 		"./wasm": "./clang-format.wasm",
+		"./component": "./clang-format.component.wasm",
 		"./package.json": "./package.json",
 		"./*": "./*"
 	},
+	"devDependencies": {
+		"@wasm-fmt/bindgen": "0.2.1"
+	},
 	"scripts": {
+		"build:bindings": "wasm-fmt-bindgen",
 		"version": "node ./scripts/sync_version.js && git add ."
 	},
 	"engines": {

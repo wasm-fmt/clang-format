@@ -8,7 +8,7 @@ on:
         types: ["opened", "reopened", "synchronize"]
 
 permissions:
-  contents: read
+    contents: read
 
 jobs:
     build:
@@ -25,6 +25,12 @@ jobs:
               uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version-file: ".node-version"
+
+            - name: Install component builder
+              run: |
+                  version=$(node -p 'require("./package.json").devDependencies["@wasm-fmt/bindgen"]')
+                  cargo install wasm-fmt-component --locked --version "$version"
+            - run: npm install --ignore-scripts --no-package-lock
 
             - name: Build
               run: ./scripts/build.sh

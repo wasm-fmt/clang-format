@@ -7,6 +7,8 @@ wasm="$PWD/build/wasm"
 sources="$host/_deps/llvm_project-src"
 sdk=${WASI_SDK_PATH:-"$host/_deps/wasi_sdk-src"}
 
+wasm-fmt-component c-bindings "$wasm/bridge"
+
 cmake -G Ninja -S . -B "$host" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$host" --target llvm-tblgen clang-tblgen
 
@@ -26,13 +28,18 @@ package_wasm() {
             artifact="$optimized"
         fi
     fi
-    cp "$artifact" "pkg/$1"
+    if [[ $1 == clang-format.wasm ]]; then
+        wasm-fmt-component build "$artifact" "$wasm/dist/$1"
+    else
+        cp "$artifact" "pkg/$1"
+    fi
 }
 
-mkdir -p pkg
+mkdir -p pkg "$wasm/dist"
 package_wasm clang-format.wasm
 package_wasm clang-format-cli.wasm
 cp -LR extra/. pkg/
+npm run build:bindings
 node scripts/check-wasm.mjs
 cp "$sources/llvm/LICENSE.TXT" pkg/LICENSE-LLVM.txt
 cp "$sources/clang/tools/clang-format/"{git-clang-format,clang-format-diff.py} pkg/

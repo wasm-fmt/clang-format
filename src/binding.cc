@@ -1,8 +1,10 @@
 #include "lib.h"
+#include "plugin.h"
 #include "clang/Basic/DiagnosticOptions.h"
 #include "clang/Basic/FileManager.h"
 #include "clang/Basic/SourceManager.h"
 #include "clang/Basic/Version.h"
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/Support/JSON.h"
 #include "llvm/Support/SourceMgr.h"
 
@@ -10,11 +12,7 @@ using namespace llvm;
 
 namespace {
 
-// Each instance serves one synchronous call at a time. Only the small options
-// object is JSON. Source and formatted text cross the boundary as UTF-8 bytes.
-std::string Source, Options, Output, Diagnostics;
-
-enum Status { Success = 0, ErrorResult = 1, Unchanged = 2 };
+std::string Diagnostics;
 
 void diagnostic(const SMDiagnostic &Diag, void *) {
   raw_string_ostream Stream(Diagnostics);
@@ -52,105 +50,149 @@ llvm::Error readLines(const json::Array &Lines, formatter::Request &Input) {
   return llvm::Error::success();
 }
 
-llvm::Error readOptions(const json::Object &Object, formatter::Request &Input) {
-  Input.Code = Source;
-  Input.Filename = Object.getString("filename").value_or("<stdin>");
-  if (Input.Filename.empty())
-    Input.Filename = "<stdin>";
-  Input.Style =
-      Object.getString("style").value_or(clang::format::DefaultFormatStyle);
-  Input.Fallback = Object.getString("fallback")
-                       .value_or(clang::format::DefaultFallbackStyle);
-  if (auto EC = Input.Files->setCurrentWorkingDirectory("/"))
-    return errorCodeToError(EC);
+using Request = exports_wasm_fmt_bridge_formatter_request_t;
+using Update = exports_wasm_fmt_bridge_formatter_update_t;
+using Config = exports_wasm_fmt_bridge_formatter_config_t;
 
-  if (const auto *Lines = Object.getArray("lines")) {
-    if (auto Err = readLines(*Lines, Input))
-      return Err;
-  } else if (const auto *Ranges = Object.getArray("ranges")) {
-    for (const auto &Value : *Ranges) {
-      const auto *Range = Value.getAsObject();
-      if (!Range)
-        return createStringError("invalid range");
-      auto Offset = Range->getInteger("offset").value_or(-1);
-      auto Length = Range->getInteger("length").value_or(-1);
-      if (Offset < 0 || Offset > Source.size() || Length < 0 ||
-          Length > Source.size() - Offset) {
-        return createStringError("range is outside the file");
-      }
-      Input.Ranges.emplace_back(Offset, Length);
-    }
+StringRef text(plugin_string_t Value) {
+  return StringRef(reinterpret_cast<const char *>(Value.ptr), Value.len);
+}
+
+Expected<json::Object> decode(plugin_list_u8_t Bytes) {
+  auto Parsed = json::parse(
+      StringRef(reinterpret_cast<const char *>(Bytes.ptr), Bytes.len));
+  if (!Parsed)
+    return Parsed.takeError();
+  auto *Object = Parsed->getAsObject();
+  if (!Object)
+    return createStringError("expected a formatter options object");
+  return std::move(*Object);
+}
+
+bool boundary(StringRef Source, size_t Offset) {
+  return Offset == Source.size() || (Source[Offset] & 0xc0) != 0x80;
+}
+
+llvm::Error readRanges(const Request &Req, const json::Object &Options,
+                       formatter::Request &Input) {
+  if (auto *Lines = Options.getArray("lines")) {
+    if (Req.ranges.is_some)
+      return createStringError("cannot combine line and byte ranges");
+    return readLines(*Lines, Input);
   }
-  if (Input.Ranges.empty())
-    Input.Ranges.emplace_back(0, Source.size());
+  if (!Req.ranges.is_some) {
+    Input.Ranges.emplace_back(0, Input.Code.size());
+    return llvm::Error::success();
+  }
+  for (auto Range : ArrayRef(Req.ranges.val.ptr, Req.ranges.val.len)) {
+    if (Range.start > Range.end || Range.end > Input.Code.size() ||
+        !boundary(Input.Code, Range.start) || !boundary(Input.Code, Range.end))
+      return createStringError("invalid UTF-8 byte range");
+    Input.Ranges.emplace_back(Range.start, Range.end - Range.start);
+  }
   return llvm::Error::success();
 }
 
-Expected<Status> run() {
-  auto Parsed = json::parse(Options);
-  if (!Parsed)
-    return Parsed.takeError();
-  const auto *Object = Parsed->getAsObject();
-  if (!Object)
-    return createStringError("expected a formatter options object");
+Expected<std::optional<std::string>> run(const Request &Req,
+                                         const json::Object &Options) {
+  auto Mode = Options.getString("mode").value_or("");
+  if (Mode == "version")
+    return clang::getClangToolFullVersion("clang-format");
 
+  // Clang's source manager expects a trailing NUL beyond the source span.
+  const auto Source = text(Req.source).str();
   formatter::Request Input;
-  if (auto Err = readOptions(*Object, Input))
+  Input.Code = Source;
+  if (Req.filename.is_some)
+    Input.Filename = text(Req.filename.val);
+  if (Input.Filename.empty())
+    Input.Filename = "<stdin>";
+  Input.Style =
+      Options.getString("style").value_or(clang::format::DefaultFormatStyle);
+  Input.Fallback = Options.getString("fallback")
+                       .value_or(clang::format::DefaultFallbackStyle);
+  if (auto EC = Input.Files->setCurrentWorkingDirectory("/"))
+    return errorCodeToError(EC);
+  if (auto Err = readRanges(Req, Options, Input))
     return std::move(Err);
+  if (Input.Ranges.empty())
+    return std::nullopt;
+
   auto Style = formatter::resolveStyle(Input, diagnostic);
   if (!Style)
     return Style.takeError();
-  auto Mode = Object->getString("mode").value_or("");
-  if (Mode == "config") {
-    Output = clang::format::configurationAsText(*Style);
-    return Success;
-  }
+  if (Mode == "config")
+    return clang::format::configurationAsText(*Style);
 
   auto Changes = formatter::reformat(Input, *Style);
   if (!Changes)
     return Changes.takeError();
   if (Changes->empty())
-    return Unchanged;
+    return std::nullopt;
   auto Result = clang::tooling::applyAllReplacements(Input.Code, *Changes);
   if (!Result)
     return Result.takeError();
   if (*Result == Input.Code)
-    return Unchanged;
-  Output = std::move(*Result);
-  return Success;
+    return std::nullopt;
+  return std::move(*Result);
+}
+
+bool failure(plugin_string_t *Err, const std::string &Message) {
+  plugin_string_dup_n(Err, Message.data(), Message.size());
+  return false;
 }
 
 } // namespace
 
-// Input spans are writable until the next allocation. Output spans are
-// borrowed until the next call. No C++ object crosses the Wasm boundary.
-extern "C" {
+// A registered resource owns the parsed options. Resolve the actual style
+// for each request, since language detection also depends on filename and code.
+struct exports_wasm_fmt_bridge_formatter_config_t {
+  json::Object Options;
+};
 
-char *source_buffer(unsigned Size) {
-  Source.resize(Size);
-  return Source.data();
+bool exports_wasm_fmt_bridge_formatter_register_config(
+    plugin_list_u8_t *Bytes,
+    exports_wasm_fmt_bridge_formatter_own_config_t *Out, plugin_string_t *Err) {
+  auto Options = decode(*Bytes);
+  plugin_list_u8_free(Bytes);
+  if (!Options)
+    return failure(Err, toString(Options.takeError()));
+  *Out = exports_wasm_fmt_bridge_formatter_config_new(
+      new Config{std::move(*Options)});
+  return true;
 }
 
-char *options_buffer(unsigned Size) {
-  Options.resize(Size);
-  return Options.data();
+void exports_wasm_fmt_bridge_formatter_config_destructor(Config *Value) {
+  delete Value;
 }
 
-unsigned format() {
-  Output.clear();
+bool exports_wasm_fmt_bridge_formatter_format(Request *Req, Update *Out,
+                                              plugin_string_t *Err) {
+  scope_exit Cleanup(
+      [&] { exports_wasm_fmt_bridge_formatter_request_free(Req); });
+  json::Object Local;
+  const json::Object *Options = &Local;
+  if (Req->config.is_some) {
+    auto &Settings = Req->config.val;
+    if (Settings.tag == EXPORTS_WASM_FMT_BRIDGE_FORMATTER_SETTINGS_REGISTERED) {
+      Options = &Settings.val.registered->Options;
+    } else {
+      auto Parsed = decode(Settings.val.inline_);
+      if (!Parsed)
+        return failure(Err, toString(Parsed.takeError()));
+      Local = std::move(*Parsed);
+    }
+  }
+
   Diagnostics.clear();
-  auto Result = run();
-  if (Result)
-    return *Result;
-  Output = toString(Result.takeError());
-  return ErrorResult;
+  auto Result = run(*Req, *Options);
+  if (!Result)
+    return failure(Err, Diagnostics + toString(Result.takeError()));
+  if (!*Result) {
+    Out->tag = EXPORTS_WASM_FMT_BRIDGE_FORMATTER_UPDATE_UNCHANGED;
+    return true;
+  }
+  Out->tag = EXPORTS_WASM_FMT_BRIDGE_FORMATTER_UPDATE_FULL;
+  plugin_string_dup_n(&Out->val.full, (*Result)->data(), (*Result)->size());
+  return true;
 }
-
-void version() { Output = clang::getClangToolFullVersion("clang-format"); }
-
-const char *output_data() { return Output.data(); }
-unsigned output_size() { return Output.size(); }
-const char *diagnostics_data() { return Diagnostics.data(); }
-unsigned diagnostics_size() { return Diagnostics.size(); }
-
-} // extern "C"

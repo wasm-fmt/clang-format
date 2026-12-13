@@ -11,7 +11,8 @@ async function main() {
 	// Resolve the same relative imports explicitly for older Node releases
 	// and keep experimental module-loader warnings out of stderr.
 	const host = await import("./clang-format-host.js");
-	const core = load("clang-format.wasm", {});
+	const { createBridgeHost } = await import("./clang-format-runtime.js");
+	const core = load("clang-format.wasm", createBridgeHost().imports);
 	core._initialize();
 	const cli = load("clang-format-cli.wasm", {
 		"./clang-format.wasm": core,

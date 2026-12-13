@@ -4,6 +4,7 @@
 
 Use LLVM's clang-format in the browser, in Node.js, Deno or Bun, or from the command line.
 The JavaScript API and the CLI share the same `clang-format.wasm` module.
+Component Model hosts such as Wasmtime can load `clang-format.component.wasm` directly.
 
 ## Install
 
@@ -66,7 +67,7 @@ await init();
 console.log(format("int n=42;", "main.cc", "Chromium")); // int n = 42;
 ```
 
-For a plain HTML page, serve `clang-format-web.js`, `clang-format.js`, `clang-format-binding.js` and
+For a plain HTML page, serve `clang-format-web.js`, `clang-format-binding.js`, `clang-format-runtime.js` and
 `clang-format.wasm` from the same directory. Import `./clang-format-web.js` in a module script.
 Serving the Wasm file with the `application/wasm` MIME type enables streaming compilation.
 You can also pass a URL, a response, bytes or a compiled `WebAssembly.Module` to `init`.
@@ -86,7 +87,8 @@ console.log(format("int n=42;", "main.cc")); // int n = 42;
 
 ## API
 
-After initialization, all JavaScript entry points expose the same formatting functions.
+The default entry point uses a shared formatter. Pass the core bytes or a compiled `WebAssembly.Module` to
+`createFormatter` from `@wasm-fmt/clang-format/factory` for an independent instance.
 
 ### Configuration
 
@@ -124,26 +126,44 @@ For non-ASCII text, use `new TextEncoder().encode(prefix).byteLength` to find th
 
 ### Entry Points
 
-| npm entry point | Environment | Initialization |
-| --- | --- | --- |
-| `@wasm-fmt/clang-format` | `./node` for Node.js and Bun, `./esm` otherwise | Automatic |
-| `@wasm-fmt/clang-format/node` | Node.js and Bun | Automatic |
-| `@wasm-fmt/clang-format/esm` | Deno and other runtimes with Wasm source phase imports | Automatic |
-| `@wasm-fmt/clang-format/web` | Browsers | `init()` or `initSync()` |
-| `@wasm-fmt/clang-format/vite` | Vite | `init()` or `initSync()` |
-| `@wasm-fmt/clang-format/wasm` | Raw WebAssembly binary | Handled by the host |
+| npm entry point                    | Environment                                            | Initialization                   |
+| ---------------------------------- | ------------------------------------------------------ | -------------------------------- |
+| `@wasm-fmt/clang-format`           | `./node` for Node.js and Bun, `./esm` otherwise        | Automatic                        |
+| `@wasm-fmt/clang-format/node`      | Node.js and Bun                                        | Automatic                        |
+| `@wasm-fmt/clang-format/esm`       | Deno and other runtimes with Wasm source phase imports | Automatic                        |
+| `@wasm-fmt/clang-format/web`       | Browsers                                               | `init()` or `initSync()`         |
+| `@wasm-fmt/clang-format/vite`      | Vite                                                   | `init()` or `initSync()`         |
+| `@wasm-fmt/clang-format/factory`   | Independent formatter instances                        | `createFormatter(bytesOrModule)` |
+| `@wasm-fmt/clang-format/wasm`      | Core Wasm binary with Bridge resource imports          | Pass to the factory              |
+| `@wasm-fmt/clang-format/component` | Standalone WebAssembly component                       | Load with a Component Model host |
 
-The JSR package exposes `@fmt/clang-format/node` and `@fmt/clang-format/web`.
+The JSR package exposes `@fmt/clang-format/node`, `@fmt/clang-format/web` and `@fmt/clang-format/factory`.
+The binary subpaths `/wasm` and `/component` are npm exports.
+
+### Component hosts
+
+Choose a [GitHub release](https://github.com/wasm-fmt/clang-format/releases) that includes `clang-format.component.wasm`
+or extract `package/clang-format.component.wasm` from the npm tarball.
+Load this file directly in Wasmtime. It embeds `clang-format.wasm` and runs without Node.js.
+
+The component implements the [Bridge `plugin` world](https://github.com/wasm-fmt/bridge/blob/v0.2.1/wit/bridge.wit)
+from `wasm-fmt:bridge@0.2.0` and requires no host imports, CLI driver or WASI runtime.
+A Rust host can use Wasmtime's `Component::from_file` and an empty component `Linker`.
+
+For whole-file formatting, pass the source and optional filename. Configuration
+bytes encode a UTF-8 JSON object such as `{"style":"Google","fallback":"LLVM"}`.
+Register options to reuse them across requests. Language and style resolution
+still use each request's filename and source. Ranges use half-open UTF-8 byte
+offsets in the original text. Omitting ranges selects the whole file. An empty
+list leaves the source unchanged.
 
 ## How does it work?
 
-The core `clang-format.wasm` module has zero imports and runs without
-JavaScript, Emscripten or a WASI runtime. The WASI SDK is used exclusively
-at build time.
-
-The core contains LLVM's [Clang-Format](https://clang.llvm.org/docs/ClangFormat.html)
-and a small C interface. JavaScript writes UTF-8 source and options into module memory,
-then reads formatted text or diagnostics. Library calls use an in-memory filesystem.
+Bridge generates C bindings for the shared WIT. Both hosts call the same
+LLVM [Clang-Format](https://clang.llvm.org/docs/ClangFormat.html) library
+with an in-memory filesystem. The JavaScript factory supplies the core's
+configuration resource import. The adapter in `extra/clang-format-binding.js`
+maps the public JS API to Bridge requests. JS loads only `clang-format.wasm`.
 
 The CLI loads a second module, `clang-format-cli.wasm`. It imports formatting functions,
 memory, an allocator and the indirect function table from `./clang-format.wasm`.
@@ -160,9 +180,15 @@ without native Wasm module loading.
 ## Build from source
 
 Install a native C/C++ compiler with C++17 support, CMake 3.27+, Ninja, Python 3,
-`patch`, Bash and Node.js (see `.node-version`).
+`patch`, Bash, Rust with Cargo and Node.js (see `.node-version`).
+Install the published Bridge tools from the repository root. The build generates
+C bindings from the WIT bundled with `wasm-fmt-component` and copies the matching
+JavaScript runtime into `pkg/`.
 
 ```sh
+npm install --ignore-scripts --no-package-lock
+version=$(node -p 'require("./package.json").devDependencies["@wasm-fmt/bindgen"]')
+cargo install wasm-fmt-component --locked --version "$version"
 ./scripts/build.sh
 node --test "test_node/*.mjs"
 node pkg/clang-format-cli.cjs --version
@@ -171,8 +197,9 @@ node pkg/clang-format-cli.cjs --version
 CMake downloads and verifies the pinned LLVM sources and WASI SDK for Linux or macOS
 on x86-64 or arm64. Set `WASI_SDK_PATH` to use a local WASI SDK 35 installation.
 The first stage builds native TableGen tools. The second cross-compiles the CLI and core.
-The build verifies that the core has zero imports and the two binaries link without
-overlapping memory or function table entries. The package is written to `pkg/`.
+The component builder validates the WIT and writes a matched pair of binaries.
+The build also checks that the CLI links to the core without overlapping memory
+or function table entries. The package is written to `pkg/`.
 
 Set `CMAKE_BUILD_PARALLEL_LEVEL` to limit parallel jobs on memory-constrained machines.
 Set `WASM_OPT=1` to try an additional size optimization with Binaryen's `wasm-opt`.

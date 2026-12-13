@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
+import { createBridgeHost } from "../pkg/clang-format-runtime.js";
+import { createFormatter } from "../pkg/clang-format-factory.js";
 import init, {
 	ClangFormat,
 	dump_config,
@@ -14,8 +16,47 @@ import init, {
 const bytes = await readFile(new URL("../pkg/clang-format.wasm", import.meta.url));
 const module = await WebAssembly.compile(bytes);
 
-test("standalone module and browser initialization", async () => {
-	assert.deepEqual(WebAssembly.Module.imports(module), []);
+test("the component embeds the same core as the JS bindings", async () => {
+	const component = await readFile(new URL("../pkg/clang-format.component.wasm", import.meta.url));
+	assert.deepEqual(WebAssembly.Module.imports(module), [{
+		module: "[export]wasm-fmt:bridge/formatter@0.2.0",
+		name: "[resource-new]config",
+		kind: "function",
+	}]);
+	assert.equal(component.subarray(0, 8).toString("hex"), "0061736d0d000100");
+	assert.ok(component.indexOf(bytes) > 0);
+	assert.equal(component.indexOf(bytes), component.lastIndexOf(bytes));
+});
+
+test("Bridge resources keep parsed options and distinguish empty and absent ranges", () => {
+	const host = createBridgeHost();
+	const wasm = new WebAssembly.Instance(module, host.imports).exports;
+	wasm._initialize();
+	const runtime = host.createRuntime(wasm, { encodeConfig: text => new TextEncoder().encode(text) });
+	const code = "int f(){return 1;}";
+	assert.throws(() => runtime.createConfig("{"));
+	const handle = runtime.createConfig('{"style":"Microsoft"}');
+	assert.equal(runtime.formatRanges(code, [], "a.cc", handle), code);
+	assert.equal(runtime.format(code, "a.cc", handle), "int f()\n{\n    return 1;\n}");
+	assert.equal(runtime.format(code, "b.cc", handle), "int f()\n{\n    return 1;\n}");
+	runtime.releaseConfig(handle);
+	assert.throws(() => runtime.format(code, "a.cc", handle), /released/);
+	assert.equal(runtime.format(code, "a.cc"), "int f() { return 1; }");
+});
+
+test("factory instances work without initializing the web singleton", () => {
+	const a = createFormatter(module);
+	const b = createFormatter(bytes);
+	assert.notEqual(a.ClangFormat, b.ClangFormat);
+	assert.throws(() => a.format("int x;", "a.cc", "BadKey: true"), /unknown key/);
+	assert.equal(b.format("int  x;"), "int x;");
+	assert.equal(a.format("int  y;"), "int y;");
+	const input = new TextEncoder().encode("int  z;");
+	assert.deepEqual(a.format(input), new TextEncoder().encode("int z;"));
+	assert.throws(() => b.format_byte_range("// 中文", 4, 1), /UTF-8/);
+});
+
+test("browser initialization", async () => {
 	assert.throws(() => format("int x;"), /initialized/);
 	await assert.rejects(init(new Response(null, { status: 404 })), /404/);
 	const pending = init(Promise.resolve(module));
