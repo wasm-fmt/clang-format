@@ -74,6 +74,7 @@ add_executable(clang-format-cli-wasm
     src/cli/allocator.c src/cli/io.c src/host.c)
 add_executable(clang-format-wasm
     src/lib.cc src/binding.cc src/platform.cc src/host.c src/cli/exports.cc)
+target_include_directories(clang-format-wasm PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/bridge")
 
 foreach(target clang-format-wasm clang-format-cli-wasm)
     target_compile_features(${target} PRIVATE cxx_std_17)

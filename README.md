@@ -160,7 +160,10 @@ without native Wasm module loading.
 ## Build from source
 
 Install a native C/C++ compiler with C++17 support, CMake 3.27+, Ninja, Python 3,
-`patch`, Bash and Node.js (see `.node-version`).
+`patch`, Bash, Rust with Cargo and Node.js (see `.node-version`).
+Use a matching [Bridge checkout](https://github.com/wasm-fmt/bridge/tree/016a58f44d0420aec924d89fd2da81da0d478424) at
+`../wasm_fmt_bridge` or set `WASM_FMT_BRIDGE` to its directory. CI checks out
+that revision under `build/bridge`.
 
 ```sh
 ./scripts/build.sh

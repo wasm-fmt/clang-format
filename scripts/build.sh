@@ -7,6 +7,16 @@ wasm="$PWD/build/wasm"
 sources="$host/_deps/llvm_project-src"
 sdk=${WASI_SDK_PATH:-"$host/_deps/wasi_sdk-src"}
 
+# Use a sibling checkout for local development or the checkout provided by CI.
+bridge=${WASM_FMT_BRIDGE:-"$PWD/../wasm_fmt_bridge"}
+if [[ -z "${WASM_FMT_BRIDGE:-}" && -d build/bridge ]]; then
+    bridge="$PWD/build/bridge"
+fi
+component() {
+    cargo run --quiet --locked --manifest-path "$bridge/Cargo.toml" -p wasm-fmt-component -- "$@"
+}
+component c-bindings "$wasm/bridge"
+
 cmake -G Ninja -S . -B "$host" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$host" --target llvm-tblgen clang-tblgen
 
