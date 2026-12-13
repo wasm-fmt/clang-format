@@ -73,7 +73,9 @@ add_executable(clang-format-cli-wasm
     src/cli/imports.cc src/cli/files.cc src/cli/process.cc
     src/cli/allocator.c src/cli/io.c src/host.c)
 add_executable(clang-format-wasm
-    src/lib.cc src/binding.cc src/platform.cc src/host.c src/cli/exports.cc)
+    src/lib.cc src/binding.cc src/platform.cc src/host.c src/cli/exports.cc
+    "${CMAKE_CURRENT_BINARY_DIR}/bridge/plugin.c"
+    "${CMAKE_CURRENT_BINARY_DIR}/bridge/plugin_component_type.o")
 target_include_directories(clang-format-wasm PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/bridge")
 
 foreach(target clang-format-wasm clang-format-cli-wasm)
@@ -123,8 +125,6 @@ target_link_options(clang-format-wasm PRIVATE
     LINKER:--export-memory
     LINKER:--export-table
     "@${layout}")
-foreach(symbol source_buffer options_buffer format version
-               output_data output_size diagnostics_data diagnostics_size
-               malloc free calloc realloc aligned_alloc posix_memalign)
+foreach(symbol malloc free calloc realloc aligned_alloc posix_memalign)
     target_link_options(clang-format-wasm PRIVATE LINKER:--export=${symbol})
 endforeach()

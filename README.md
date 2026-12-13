@@ -66,7 +66,7 @@ await init();
 console.log(format("int n=42;", "main.cc", "Chromium")); // int n = 42;
 ```
 
-For a plain HTML page, serve `clang-format-web.js`, `clang-format.js`, `clang-format-binding.js` and
+For a plain HTML page, serve `clang-format-web.js`, `clang-format-binding.js`, `clang-format-runtime.js` and
 `clang-format.wasm` from the same directory. Import `./clang-format-web.js` in a module script.
 Serving the Wasm file with the `application/wasm` MIME type enables streaming compilation.
 You can also pass a URL, a response, bytes or a compiled `WebAssembly.Module` to `init`.
@@ -131,19 +131,17 @@ For non-ASCII text, use `new TextEncoder().encode(prefix).byteLength` to find th
 | `@wasm-fmt/clang-format/esm` | Deno and other runtimes with Wasm source phase imports | Automatic |
 | `@wasm-fmt/clang-format/web` | Browsers | `init()` or `initSync()` |
 | `@wasm-fmt/clang-format/vite` | Vite | `init()` or `initSync()` |
-| `@wasm-fmt/clang-format/wasm` | Raw WebAssembly binary | Handled by the host |
+| `@wasm-fmt/clang-format/wasm` | Core Wasm binary with Bridge resource imports | Handled by the JS bindings |
 
 The JSR package exposes `@fmt/clang-format/node` and `@fmt/clang-format/web`.
 
 ## How does it work?
 
-The core `clang-format.wasm` module has zero imports and runs without
-JavaScript, Emscripten or a WASI runtime. The WASI SDK is used exclusively
-at build time.
-
-The core contains LLVM's [Clang-Format](https://clang.llvm.org/docs/ClangFormat.html)
-and a small C interface. JavaScript writes UTF-8 source and options into module memory,
-then reads formatted text or diagnostics. Library calls use an in-memory filesystem.
+Bridge generates C bindings for the shared WIT. Both hosts call the same
+LLVM [Clang-Format](https://clang.llvm.org/docs/ClangFormat.html) library
+with an in-memory filesystem. The JavaScript factory supplies the core's
+configuration resource import. The adapter in `extra/clang-format-binding.js`
+maps the public JS API to Bridge requests. JS loads only `clang-format.wasm`.
 
 The CLI loads a second module, `clang-format-cli.wasm`. It imports formatting functions,
 memory, an allocator and the indirect function table from `./clang-format.wasm`.
@@ -163,7 +161,8 @@ Install a native C/C++ compiler with C++17 support, CMake 3.27+, Ninja, Python 3
 `patch`, Bash, Rust with Cargo and Node.js (see `.node-version`).
 Use a matching [Bridge checkout](https://github.com/wasm-fmt/bridge/tree/016a58f44d0420aec924d89fd2da81da0d478424) at
 `../wasm_fmt_bridge` or set `WASM_FMT_BRIDGE` to its directory. CI checks out
-that revision under `build/bridge`.
+that revision under `build/bridge`. The build links the local runtime into
+Bridge's bindgen package and copies the browser runtime into `pkg/`.
 
 ```sh
 ./scripts/build.sh
@@ -174,8 +173,9 @@ node pkg/clang-format-cli.cjs --version
 CMake downloads and verifies the pinned LLVM sources and WASI SDK for Linux or macOS
 on x86-64 or arm64. Set `WASI_SDK_PATH` to use a local WASI SDK 35 installation.
 The first stage builds native TableGen tools. The second cross-compiles the CLI and core.
-The build verifies that the core has zero imports and the two binaries link without
-overlapping memory or function table entries. The package is written to `pkg/`.
+The component builder validates the WIT and writes a matched pair of binaries.
+The build also checks that the CLI links to the core without overlapping memory
+or function table entries. The package is written to `pkg/`.
 
 Set `CMAKE_BUILD_PARALLEL_LEVEL` to limit parallel jobs on memory-constrained machines.
 Set `WASM_OPT=1` to try an additional size optimization with Binaryen's `wasm-opt`.

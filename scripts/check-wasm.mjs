@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createBridgeHost } from "../pkg/clang-format-runtime.js";
 import * as host from "../pkg/clang-format-host.js";
 
 function load(name) {
@@ -7,8 +8,7 @@ function load(name) {
 }
 
 const engine = load("clang-format.wasm");
-assert.deepEqual(WebAssembly.Module.imports(engine), [], "The browser module must be standalone");
-const core = new WebAssembly.Instance(engine, {}).exports;
+const core = new WebAssembly.Instance(engine, createBridgeHost().imports).exports;
 core._initialize();
 
 const driver = load("clang-format-cli.wasm");

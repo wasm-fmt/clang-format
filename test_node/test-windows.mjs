@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, win32 } from "node:path";
 import { test } from "node:test";
 import tty from "node:tty";
+import { createBridgeHost } from "../pkg/clang-format-runtime.js";
 import * as host from "../pkg/clang-format-host.js";
 import { hostPaths } from "../pkg/clang-format-path.js";
 
@@ -13,7 +14,7 @@ function load(name, imports = {}) {
 }
 
 function command(args, paths) {
-	const core = load("clang-format.wasm");
+	const core = load("clang-format.wasm", createBridgeHost().imports);
 	core._initialize();
 	const diagnostics = [];
 	const cli = load("clang-format-cli.wasm", {

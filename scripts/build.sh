@@ -36,13 +36,21 @@ package_wasm() {
             artifact="$optimized"
         fi
     fi
-    cp "$artifact" "pkg/$1"
+    if [[ $1 == clang-format.wasm ]]; then
+        component build "$artifact" "$wasm/dist/$1"
+    else
+        cp "$artifact" "pkg/$1"
+    fi
 }
 
-mkdir -p pkg
+mkdir -p pkg "$wasm/dist"
 package_wasm clang-format.wasm
 package_wasm clang-format-cli.wasm
 cp -LR extra/. pkg/
+# Link the two packages from the same checkout, including unpublished edits.
+npm install --prefix "$bridge/bindgen" --offline --ignore-scripts --no-save \
+    --package-lock=false --no-audit --no-fund "$bridge/runtime"
+node "$bridge/bindgen/src/cli.js"
 node scripts/check-wasm.mjs
 cp "$sources/llvm/LICENSE.TXT" pkg/LICENSE-LLVM.txt
 cp "$sources/clang/tools/clang-format/"{git-clang-format,clang-format-diff.py} pkg/
