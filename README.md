@@ -154,7 +154,7 @@ console.log(formatter.format("int n=42;", "main.cc"));
 
 ### Component hosts
 
-Load `clang-format.component.wasm` with the [Bridge `plugin` world](https://github.com/wasm-fmt/bridge/blob/016a58f44d0420aec924d89fd2da81da0d478424/wit/bridge.wit).
+Load `clang-format.component.wasm` with the [Bridge `plugin` world](https://github.com/wasm-fmt/bridge/blob/0d25920c292bfd8da0a7dc1128bd10a619eb8659/wit/bridge.wit).
 The component embeds the exact core used by JS and requires no host imports,
 CLI driver, WASI runtime or Node.js. A Rust host can use Wasmtime's
 `Component::from_file` and an empty component `Linker`.
@@ -190,7 +190,7 @@ without native Wasm module loading.
 
 Install a native C/C++ compiler with C++17 support, CMake 3.27+, Ninja, Python 3,
 `patch`, Bash, Rust with Cargo and Node.js (see `.node-version`).
-Use a matching [Bridge checkout](https://github.com/wasm-fmt/bridge/tree/016a58f44d0420aec924d89fd2da81da0d478424) at
+Use a matching [Bridge checkout](https://github.com/wasm-fmt/bridge/tree/0d25920c292bfd8da0a7dc1128bd10a619eb8659) at
 `../wasm_fmt_bridge` or set `WASM_FMT_BRIDGE` to its directory. CI checks out
 that revision under `build/bridge`. The build links the local runtime into
 Bridge's bindgen package and copies the browser runtime into `pkg/`.

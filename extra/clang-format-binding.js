@@ -22,11 +22,11 @@ function create(wasm, host) {
 		const binary = content instanceof Uint8Array;
 		if (!binary && typeof content !== "string") throw new TypeError("expected source text or UTF-8 bytes");
 		const source = binary ? decoder.decode(content) : content;
-		const request = { filename, config };
+		const request = { source, filename, config };
 		if (ranges && source.length) {
 			request.ranges = byteRanges(binary ? content.length : encoder.encode(source).length, ranges);
 		}
-		const result = runtime.invoke("format", source, request);
+		const result = runtime.invoke(request);
 		if (!binary || config.mode) return result;
 		return result === source ? content : encoder.encode(result);
 	}

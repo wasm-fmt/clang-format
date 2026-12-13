@@ -21,7 +21,7 @@ jobs:
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   repository: wasm-fmt/bridge
-                  ref: 016a58f44d0420aec924d89fd2da81da0d478424
+                  ref: 0d25920c292bfd8da0a7dc1128bd10a619eb8659
                   path: build/bridge
                   persist-credentials: false
             - name: Install native build tools
