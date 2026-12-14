@@ -67,6 +67,8 @@ jobs:
                   NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
             - name: Publish to jsr.io
+              # https://github.com/denoland/deno/issues/37171
+              if: ${{ false }}
               working-directory: pkg
               run: npx jsr publish --allow-dirty
 
