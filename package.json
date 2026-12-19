@@ -46,8 +46,11 @@
 		"./package.json": "./package.json",
 		"./*": "./*"
 	},
+	"dependencies": {
+		"@wasm-fmt/runtime": "0.2.2"
+	},
 	"devDependencies": {
-		"@wasm-fmt/bindgen": "0.2.1"
+		"@wasm-fmt/bindgen": "0.2.2"
 	},
 	"scripts": {
 		"build:bindings": "wasm-fmt-bindgen",

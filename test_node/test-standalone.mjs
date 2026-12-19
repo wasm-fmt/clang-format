@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { createBridgeHost } from "../pkg/clang-format-runtime.js";
+import { createBridgeHost } from "@wasm-fmt/runtime";
 import { createFormatter } from "../pkg/clang-format-factory.js";
 import init, {
 	ClangFormat,

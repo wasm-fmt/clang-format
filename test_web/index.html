@@ -4,6 +4,13 @@
 	<title>clang-format browser tests</title>
 	<h1>clang-format browser tests</h1>
 	<pre id="results">Loading…</pre>
+	<script type="importmap">
+		{
+			"imports": {
+				"@wasm-fmt/runtime": "../node_modules/@wasm-fmt/runtime/src/index.js"
+			}
+		}
+	</script>
 	<script type="module">
 		import init, { dump_config, format, format_line_range, version } from "../pkg/clang-format-web.js";
 

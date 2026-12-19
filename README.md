@@ -67,8 +67,6 @@ await init();
 console.log(format("int n=42;", "main.cc", "Chromium")); // int n = 42;
 ```
 
-For a plain HTML page, serve `clang-format-web.js`, `clang-format-binding.js`, `clang-format-runtime.js` and
-`clang-format.wasm` from the same directory. Import `./clang-format-web.js` in a module script.
 Serving the Wasm file with the `application/wasm` MIME type enables streaming compilation.
 You can also pass a URL, a response, bytes or a compiled `WebAssembly.Module` to `init`.
 Use `initSync(bytesOrModule)` when you already have the bytes or module.
@@ -146,7 +144,7 @@ Choose a [GitHub release](https://github.com/wasm-fmt/clang-format/releases) tha
 or extract `package/clang-format.component.wasm` from the npm tarball.
 Load this file directly in Wasmtime. It embeds `clang-format.wasm` and runs without Node.js.
 
-The component implements the [Bridge `plugin` world](https://github.com/wasm-fmt/bridge/blob/v0.2.1/wit/bridge.wit)
+The component implements the [Bridge `plugin` world](https://github.com/wasm-fmt/bridge/blob/v0.2.2/wit/bridge.wit)
 from `wasm-fmt:bridge@0.2.0` and requires no host imports, CLI driver or WASI runtime.
 A Rust host can use Wasmtime's `Component::from_file` and an empty component `Linker`.
 
@@ -182,8 +180,8 @@ without native Wasm module loading.
 Install a native C/C++ compiler with C++17 support, CMake 3.27+, Ninja, Python 3,
 `patch`, Bash, Rust with Cargo and Node.js (see `.node-version`).
 Install the published Bridge tools from the repository root. The build generates
-C bindings from the WIT bundled with `wasm-fmt-component` and copies the matching
-JavaScript runtime into `pkg/`.
+C bindings from the WIT bundled with `wasm-fmt-component`. The JavaScript bindings
+and the CLI both import `@wasm-fmt/runtime` as a package dependency.
 
 ```sh
 npm install --ignore-scripts --no-package-lock

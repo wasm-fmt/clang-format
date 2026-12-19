@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createBridgeHost } from "../pkg/clang-format-runtime.js";
+import { createBridgeHost } from "@wasm-fmt/runtime";
 import * as host from "../pkg/clang-format-host.js";
 
 function load(name) {

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, win32 } from "node:path";
 import { test } from "node:test";
 import tty from "node:tty";
-import { createBridgeHost } from "../pkg/clang-format-runtime.js";
+import { createBridgeHost } from "@wasm-fmt/runtime";
 import * as host from "../pkg/clang-format-host.js";
 import { hostPaths } from "../pkg/clang-format-path.js";
 

@@ -35,11 +35,11 @@ package_wasm() {
     fi
 }
 
-mkdir -p pkg "$wasm/dist"
+mkdir -p "$wasm/dist"
 package_wasm clang-format.wasm
+npm run build:bindings
 package_wasm clang-format-cli.wasm
 cp -LR extra/. pkg/
-npm run build:bindings
 node scripts/check-wasm.mjs
 cp "$sources/llvm/LICENSE.TXT" pkg/LICENSE-LLVM.txt
 cp "$sources/clang/tools/clang-format/"{git-clang-format,clang-format-diff.py} pkg/

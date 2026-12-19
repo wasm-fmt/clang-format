@@ -60,6 +60,7 @@ jobs:
               with:
                   node-version-file: ".node-version"
 
+            - run: npm install --omit=dev --ignore-scripts --no-package-lock
             - run: node --test "test_node/*.mjs"
 
     cli-test:
@@ -81,6 +82,7 @@ jobs:
               with:
                   node-version-file: ".node-version"
 
+            - run: npm install --omit=dev --ignore-scripts --no-package-lock
             - run: node --test test_node/test-cli.mjs test_node/test-windows.mjs
             - run: node pkg/clang-format-cli.cjs -i test_data_cli/env.cc test_data_cli/node_contextify.cc
             - run: git diff --exit-code -- test_data_cli
@@ -101,6 +103,7 @@ jobs:
               with:
                   deno-version: 2.x
 
+            - run: npm install --omit=dev --ignore-scripts --no-package-lock
             - run: deno test --allow-read
 
     bun-test:
@@ -118,4 +121,5 @@ jobs:
             - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
               name: Install bun
 
+            - run: npm install --omit=dev --ignore-scripts --no-package-lock
             - run: bun test test_bun --timeout 10000
