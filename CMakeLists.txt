@@ -8,10 +8,10 @@ if(NOT WASI AND "$ENV{WASI_SDK_PATH}" STREQUAL "")
     endblock()
 endif()
 
-set(LLVM_VERSION "23.1.7")
+set(LLVM_VERSION "23.1.8")
 FetchContent_Declare(llvm_project
     URL "https://github.com/llvm/llvm-project/releases/download/llvmorg-${LLVM_VERSION}/llvm-project-${LLVM_VERSION}.src.tar.xz"
-    URL_HASH SHA256=dad1251bcc0b96000c6dc68097b571b7de9794cb77c30c0adbd35d297de6923c
+    URL_HASH SHA256=3c29e3e3f31b01df916fabbbf3590bb1901e6e88f96daa1891f9722a33916433
     TLS_VERIFY TRUE
     DOWNLOAD_DIR "${CMAKE_BINARY_DIR}/downloads"
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
